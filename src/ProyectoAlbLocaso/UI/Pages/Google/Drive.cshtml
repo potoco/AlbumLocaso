@@ -1,0 +1,67 @@
+﻿@page
+@model FrontUI.Pages.Google.DriveModel
+
+<h2>Mi Google Drive</h2>
+
+<hr />
+
+<h4>📁 Carpetas</h4>
+
+@if (!Model.Folders.Any())
+{
+    <p>No hay carpetas.</p>
+}
+else
+{
+    <ul>
+        @foreach (var folder in Model.Folders)
+        {
+            <li>
+                <a asp-page="/Google/Drive"
+                   asp-route-folderId="@folder.Id">
+                    📁 @folder.Name
+                </a>
+            </li>
+        }
+    </ul>
+}
+
+<hr />
+
+<h4>🖼️ Archivos multimedia</h4>
+
+@if (!Model.MediaFiles.Any())
+{
+    <p>No hay archivos multimedia.</p>
+}
+else
+{
+    <ul>
+        @foreach (var file in Model.MediaFiles)
+        {
+            <li>
+                @if (file.MimeType.StartsWith("image/"))
+                {
+                    <span>🖼️</span>
+                }
+                else if (file.MimeType.StartsWith("video/"))
+                {
+                    <span>🎬</span>
+                }
+
+                @if (!string.IsNullOrEmpty(file.WebViewLink))
+                {
+                    <a href="@file.WebViewLink"
+                       target="_blank"
+                       rel="noopener noreferrer">
+                        @file.Name
+                    </a>
+                }
+                else
+                {
+                    @file.Name
+                }
+            </li>
+        }
+    </ul>
+}
