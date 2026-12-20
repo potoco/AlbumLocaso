@@ -2,24 +2,42 @@
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Drive.v3;
 using Google.Apis.Services;
+using System.Security.Claims;
 
 namespace FrontUI.Services.Cloud.Google;
 
 public class GoogleDriveService : ICloudStorageService
 {
     private readonly ICloudConnectionStore _connectionStore;
+    private readonly IHttpContextAccessor _httpContextAccessor;
 
-    public GoogleDriveService(
-        ICloudConnectionStore connectionStore)
+
+
+    public GoogleDriveService(ICloudConnectionStore connectionStore, IHttpContextAccessor httpContextAccessor)
     {
         _connectionStore = connectionStore;
+        _httpContextAccessor = httpContextAccessor; 
     }
 
     public async Task<IEnumerable<CloudFolder>> GetFoldersAsync(
         Guid connectionId,
         string? parentFolderId = null)
     {
-        var connection = await _connectionStore.GetAsync(connectionId);
+
+        var userId = _httpContextAccessor.HttpContext?
+            .User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            throw new UnauthorizedAccessException(
+                "El usuario no está autenticado.");
+        }
+
+        var connection = await _connectionStore.GetAsync(
+            connectionId,
+            userId);
+
+
 
         if (connection == null || connection.Provider != "Google")
         {
@@ -93,7 +111,17 @@ public class GoogleDriveService : ICloudStorageService
         Guid connectionId,
         string? parentFolderId = null)
     {
-        var connection = await _connectionStore.GetAsync(connectionId);
+
+        var userId = _httpContextAccessor.HttpContext?
+            .User.FindFirstValue(ClaimTypes.NameIdentifier);
+
+        if (string.IsNullOrEmpty(userId))
+        {
+            throw new UnauthorizedAccessException(
+                "El usuario no está autenticado.");
+        }
+
+        var connection = await _connectionStore.GetAsync(connectionId, userId);
 
         if (connection == null || connection.Provider != "Google")
         {

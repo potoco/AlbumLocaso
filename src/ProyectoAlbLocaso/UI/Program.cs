@@ -1,14 +1,82 @@
+using FrontUI.Data;
+using FrontUI.Models.Identity;
 using FrontUI.Services.Cloud;
 using FrontUI.Services.Cloud.Google;
 using FrontUI.Services.Cloud.Memory;
+using FrontUI.Services.Cloud.Security;
+using FrontUI.Services.Cloud.SqlServer;
+using Microsoft.AspNetCore.Authentication;
+using Microsoft.AspNetCore.Authentication.Cookies;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.EntityFrameworkCore;
+using System.Security.Claims;
+
 
 var builder = WebApplication.CreateBuilder(args);
 
-builder.Services.AddSingleton<ICloudConnectionStore,MemoryCloudConnectionStore>();
+builder.Services.AddHttpContextAccessor();
+
+// ============================================================
+// DATABASE
+// ============================================================
+
+builder.Services.AddDbContext<ApplicationDbContext>(options =>
+{
+    options.UseSqlServer(
+        builder.Configuration.GetConnectionString(
+            "DefaultConnection"));
+});
+
+
+// ============================================================
+// NUEVO: ASP.NET CORE IDENTITY
+// ============================================================
+
+builder.Services
+    .AddIdentity<ApplicationUser, IdentityRole>(options =>
+    {
+        options.User.RequireUniqueEmail = true;
+    })
+    .AddEntityFrameworkStores<ApplicationDbContext>()
+    .AddDefaultTokenProviders();
+
+
+// ============================================================
+// DATA PROTECTION
+// ============================================================
+
+builder.Services.AddDataProtection().SetApplicationName("FrontUI");
+
+builder.Services.AddSingleton<CloudTokenProtector>();
+
+
+// ============================================================
+// CLOUD SERVICES
+// ============================================================
+
 builder.Services.AddScoped<GoogleOAuthService>();
-builder.Services.AddScoped<ICloudStorageService, GoogleDriveService>();
+
+builder.Services.AddScoped<
+    ICloudConnectionStore,
+    SqlCloudConnectionStore>();
+
+builder.Services.AddScoped<
+    ICloudStorageService,
+    GoogleDriveService>();
+
+
+// ============================================================
+// AUTHENTICATION
+// ============================================================
 
 builder.Services.AddAuthentication()
+
+    // ========================================================
+    // GOOGLE DRIVE - COOKIE TEMPORAL
+    // EXISTENTE: SIN MODIFICACIONES
+    // ========================================================
+
     .AddCookie("GoogleDriveTemp", options =>
     {
         options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
@@ -16,42 +84,72 @@ builder.Services.AddAuthentication()
         options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
         options.Cookie.SameSite = SameSiteMode.Lax;
     })
+
+
+    // ========================================================
+    // GOOGLE DRIVE - OAUTH
+    // EXISTENTE: SIN MODIFICACIONES
+    // ========================================================
+
     .AddOAuth("GoogleDrive", options =>
     {
         options.SignInScheme = "GoogleDriveTemp";
 
-        options.ClientId = builder.Configuration["GoogleOAuth:ClientId"]
-            ?? throw new InvalidOperationException("Falta GoogleOAuth:ClientId");
-        options.ClientSecret = builder.Configuration["GoogleOAuth:ClientSecret"]
-            ?? throw new InvalidOperationException("Falta GoogleOAuth:ClientSecret");
+        options.ClientId =
+            builder.Configuration["GoogleOAuth:ClientId"]
+            ?? throw new InvalidOperationException(
+                "Falta GoogleOAuth:ClientId");
+
+        options.ClientSecret =
+            builder.Configuration["GoogleOAuth:ClientSecret"]
+            ?? throw new InvalidOperationException(
+                "Falta GoogleOAuth:ClientSecret");
 
         options.CallbackPath = "/Google/Callback";
-        options.AuthorizationEndpoint = "https://accounts.google.com/o/oauth2/v2/auth";
-        options.TokenEndpoint = "https://oauth2.googleapis.com/token";
+
+        options.AuthorizationEndpoint =
+            "https://accounts.google.com/o/oauth2/v2/auth";
+
+        options.TokenEndpoint =
+            "https://oauth2.googleapis.com/token";
 
         options.UsePkce = true;
+
         options.SaveTokens = false;
-        options.Scope.Add("https://www.googleapis.com/auth/drive.metadata.readonly");
 
-        //options.Events.OnCreatingTicket = async context =>
-        //{
-        //    var service = context.HttpContext.RequestServices
-        //        .GetRequiredService<GoogleOAuthService>();
+        options.Scope.Add(
+            "https://www.googleapis.com/auth/drive.metadata.readonly");
 
-        //    await service.AcceptAuthorizationAsync(
-        //        context.AccessToken
-        //            ?? throw new InvalidOperationException(
-        //                "Google no devolvió un token."),
-        //        context.ExpiresIn,
-        //        context.HttpContext.RequestAborted
-        //    );
-        //};
         options.Events.OnCreatingTicket = async context =>
         {
+            // 1. Recuperamos la sesión principal de nuestra aplicación
+            var authResult = await context.HttpContext.AuthenticateAsync(
+                IdentityConstants.ApplicationScheme);
+
+
+            if (!authResult.Succeeded)
+            {
+                throw new InvalidOperationException(
+                    "El usuario no tiene una sesión activa.");
+            }
+
+            // 2. Obtenemos el identificador interno del usuario
+            var userId = authResult.Principal?
+                .FindFirstValue(ClaimTypes.NameIdentifier);
+
+            if (string.IsNullOrEmpty(userId))
+            {
+                throw new InvalidOperationException(
+                    "No se encontró el identificador del usuario.");
+            }
+
+            // 3. Recuperamos nuestro servicio
             var service = context.HttpContext.RequestServices
                 .GetRequiredService<GoogleOAuthService>();
 
+            // 4. Guardamos la conexión de Google Drive
             var connectionId = await service.AcceptAuthorizationAsync(
+                userId,
                 context.AccessToken
                     ?? throw new InvalidOperationException(
                         "Google no devolvió un token."),
@@ -59,8 +157,9 @@ builder.Services.AddAuthentication()
                 context.HttpContext.RequestAborted
             );
 
+            // 5. Incorporamos el identificador de la conexión
             context.Identity!.AddClaim(
-                new System.Security.Claims.Claim(
+                new Claim(
                     "CloudConnectionId",
                     connectionId.ToString()
                 )
@@ -68,12 +167,77 @@ builder.Services.AddAuthentication()
         };
 
 
+    })
+
+
+    // ========================================================
+    // NUEVO: GOOGLE LOGIN
+    // AUTENTICACION DE USUARIOS CON IDENTITY
+    // ========================================================
+
+    .AddGoogle("GoogleLogin", options =>
+    {
+        options.ClientId =
+            builder.Configuration[
+                "GoogleOAuth:ClientId"]
+            ?? throw new InvalidOperationException(
+                "Falta GoogleOAuth:ClientId");
+
+        options.ClientSecret =
+            builder.Configuration[
+                "GoogleOAuth:ClientSecret"]
+            ?? throw new InvalidOperationException(
+                "Falta GoogleOAuth:ClientSecret");
+
+        // Cookie temporal de ASP.NET Core Identity
+        options.SignInScheme =
+            IdentityConstants.ExternalScheme;
+
+        // Callback exclusivo para iniciar sesión
+        options.CallbackPath = "/signin-google";
+
+        // No necesitamos guardar los tokens de Google
+        options.SaveTokens = false;
+
+        // Google Authentication solicita por defecto
+        // los scopes openid, profile y email.
+
+        options.ClaimActions.MapJsonKey("email_verified", "verified_email");
     });
 
+// ============================================================
+// RAZOR PAGES
+// ============================================================
 
 builder.Services.AddRazorPages();
+builder.Services.ConfigureApplicationCookie(options =>
+{
+    options.LoginPath = "/Login";
+    options.AccessDeniedPath = "/AccesoDenegado";
+
+    options.Cookie.Name = "MiAplicacion.Auth";
+    options.Cookie.HttpOnly = true;
+    options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
+    options.Cookie.SameSite = SameSiteMode.Lax;
+
+    options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+    options.SlidingExpiration = true;
+});
+
+// Autorización
+builder.Services.AddAuthorization();
+
+
+// ============================================================
+// BUILD
+// ============================================================
 
 var app = builder.Build();
+
+
+// ============================================================
+// MIDDLEWARE
+// ============================================================
 
 if (!app.Environment.IsDevelopment())
 {
@@ -89,6 +253,7 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapStaticAssets();
+
 app.MapRazorPages()
    .WithStaticAssets();
 

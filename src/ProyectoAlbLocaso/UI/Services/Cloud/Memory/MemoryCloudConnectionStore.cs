@@ -16,13 +16,14 @@ public class MemoryCloudConnectionStore : ICloudConnectionStore
         return Task.CompletedTask;
     }
 
-    public Task<CloudConnection?> GetAsync(Guid connectionId)
+    public Task<CloudConnection?> GetAsync(Guid connectionId, string userId)
     {
         _connections.TryGetValue(
             connectionId,
             out var connection
         );
-
+        if (connection?.UserId != userId)
+            return Task.FromResult<CloudConnection?>(null);
         return Task.FromResult(connection);
     }
 }

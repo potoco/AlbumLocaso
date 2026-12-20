@@ -1,0 +1,22 @@
+﻿@page
+@model FrontUI.Pages.LoginModel
+@{
+}
+
+<h2>Bienvenido a FrontUI</h2>
+
+<p>Selecciona cómo quieres iniciar sesión.</p>
+
+<form method="post" asp-page-handler="Google">
+    <button type="submit">
+        Continuar con Google
+    </button>
+</form>
+
+<button type="button" disabled>
+    Continuar con Microsoft
+</button>
+
+<button type="button" disabled>
+    Continuar con Apple
+</button>
