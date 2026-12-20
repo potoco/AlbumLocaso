@@ -1,9 +1,4 @@
-﻿@page
+@page
 @model FrontUI.Pages.LogoutModel
-@{
-}
-<form method="post" asp-page-handler="Logout">
-    <button type="submit">
-        Cerrar sesión
-    </button>
-</form>
+@{ ViewData["Title"] = "Cerrar sesión"; }
+<div class="simple-page"><div class="simple-icon" aria-hidden="true">↗</div><span class="eyebrow">TU CUENTA</span><h1>¿Terminaste por ahora?</h1><p>Puedes cerrar tu sesión de forma segura y volver cuando quieras.</p><form method="post" asp-page-handler="Logout"><button class="primary-action" type="submit">Cerrar sesión <span aria-hidden="true">→</span></button></form><a asp-page="/Index" class="quiet-link">Volver al inicio</a></div>

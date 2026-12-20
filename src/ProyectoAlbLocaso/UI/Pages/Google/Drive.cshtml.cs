@@ -11,6 +11,8 @@ public class DriveModel : PageModel
     private readonly ICloudStorageService _cloudStorage;
     
     public IEnumerable<CloudFile> MediaFiles { get; set; } = Enumerable.Empty<CloudFile>();
+    public string? CurrentFolderId { get; private set; }
+    public string CurrentFolderName { get; private set; } = "Carpeta";
 
     public DriveModel(ICloudStorageService cloudStorage)
     {
@@ -21,8 +23,11 @@ public class DriveModel : PageModel
         = Enumerable.Empty<CloudFolder>();
 
     public async Task<IActionResult> OnGetAsync(
-        string? folderId)
+        string? folderId, string? folderName)
     {
+        CurrentFolderId = folderId;
+        if (!string.IsNullOrWhiteSpace(folderName))
+            CurrentFolderName = folderName;
         var auth = await HttpContext.AuthenticateAsync(
             "GoogleDriveTemp");
 

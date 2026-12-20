@@ -1,0 +1,29 @@
+@page "/EnConstruccion/{proveedor}"
+@model FrontUI.Pages.EnConstruccionModel
+@{
+    Layout = null;
+}
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>@Model.Proveedor en construcción · ArchivosDrive</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-MKn5NWVBEuQXJE7TSKSgPUmMiSCmVTfCsR+VSSeQpHnoyJQZZFn/kBn+Ht5jZDPQ" crossorigin="anonymous" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="construction-page">
+    <main class="construction-shell">
+        <a class="brand" asp-page="/Login"><span class="brand-mark" aria-hidden="true">A</span><span>ArchivosDrive<span class="brand-dot">.</span></span></a>
+        <section class="construction-card" aria-labelledby="construction-title">
+            <div class="construction-icon" aria-hidden="true">✦</div>
+            <span class="eyebrow">PRÓXIMAMENTE · @Model.Proveedor.ToUpperInvariant()</span>
+            <h1 id="construction-title">Estamos construyendo esta conexión.</h1>
+            <p>El acceso con @Model.Proveedor aún está en proceso de construcción. Muy pronto podrás usarlo en ArchivosDrive.</p>
+            <a class="construction-back" asp-page="/Login">← Volver al inicio de sesión</a>
+        </section>
+        <span class="construction-foot">© @DateTime.Now.Year ArchivosDrive</span>
+    </main>
+</body>
+</html>

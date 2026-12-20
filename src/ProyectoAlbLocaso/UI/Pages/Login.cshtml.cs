@@ -9,6 +9,7 @@ namespace FrontUI.Pages;
 
 public class LoginModel : PageModel
 {
+    public bool ShowSignInError => Request.Query["error"] == "1";
     private readonly SignInManager<ApplicationUser> _signInManager;
     private readonly UserManager<ApplicationUser> _userManager;
 
@@ -60,7 +61,7 @@ public class LoginModel : PageModel
             result.IsNotAllowed ||
             result.RequiresTwoFactor)
         {
-            return RedirectToPage("/Error");
+            return RedirectToPage("/Login", new { error = 1 });
         }
 
         // 2. Obtener el correo.
@@ -69,14 +70,14 @@ public class LoginModel : PageModel
         );
 
         if (string.IsNullOrWhiteSpace(email))
-            return RedirectToPage("/Error");
+            return RedirectToPage("/Login", new { error = 1 });
 
         // 3. Comprobar si ya existe una cuenta con ese correo.
         // No vinculamos identidades automáticamente por email.
         var existingUser = await _userManager.FindByEmailAsync(email);
 
         if (existingUser != null)
-            return RedirectToPage("/Error");
+            return RedirectToPage("/Login", new { error = 1 });
 
         // 4. Crear usuario interno.
         var user = new ApplicationUser
@@ -89,7 +90,7 @@ public class LoginModel : PageModel
         var createResult = await _userManager.CreateAsync(user);
 
         if (!createResult.Succeeded)
-            return RedirectToPage("/Error");
+            return RedirectToPage("/Login", new { error = 1 });
 
         // 5. Asociar Google con nuestro usuario.
         var loginResult = await _userManager.AddLoginAsync(
@@ -100,7 +101,7 @@ public class LoginModel : PageModel
         if (!loginResult.Succeeded)
         {
             await _userManager.DeleteAsync(user);
-            return RedirectToPage("/Error");
+            return RedirectToPage("/Login", new { error = 1 });
         }
 
         // 6. Crear sesión.

@@ -1,22 +1,57 @@
-﻿@page
+@page
 @model FrontUI.Pages.LoginModel
 @{
+    Layout = null;
+    ViewData["Title"] = "Iniciar sesión";
 }
-
-<h2>Bienvenido a FrontUI</h2>
-
-<p>Selecciona cómo quieres iniciar sesión.</p>
-
-<form method="post" asp-page-handler="Google">
-    <button type="submit">
-        Continuar con Google
-    </button>
-</form>
-
-<button type="button" disabled>
-    Continuar con Microsoft
-</button>
-
-<button type="button" disabled>
-    Continuar con Apple
-</button>
+<!doctype html>
+<html lang="es">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>Iniciar sesión · ArchivosDrive</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-MKn5NWVBEuQXJE7TSKSgPUmMiSCmVTfCsR+VSSeQpHnoyJQZZFn/kBn+Ht5jZDPQ" crossorigin="anonymous" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+</head>
+<body class="login-page">
+    <main class="login-shell">
+        <section class="login-story" aria-label="Presentación">
+            <div class="brand brand-light"><span class="brand-mark" aria-hidden="true">A</span><span>ArchivosDrive<span class="brand-dot">.</span></span></div>
+            <div class="login-story-copy">
+                <span class="eyebrow eyebrow-light">TU ESPACIO DIGITAL</span>
+                <h1>Todo lo que importa, en un solo lugar.</h1>
+                <p>Explora tus carpetas y archivos multimedia de Google Drive desde un espacio hecho para encontrar lo que buscas.</p>
+            </div>
+            <div class="story-preview" aria-hidden="true">
+                <div class="preview-top"><span></span><span></span><span></span></div>
+                <div class="preview-row"><span class="preview-icon">▣</span><span><strong>Mis archivos</strong><small>Tu espacio, organizado</small></span><span class="preview-line"></span></div>
+                <div class="preview-row"><span class="preview-icon preview-icon-alt">▧</span><span><strong>Fotografías</strong><small>Momentos para volver a ver</small></span><span class="preview-line"></span></div>
+                <div class="preview-row"><span class="preview-icon preview-icon-warm">▶</span><span><strong>Videos</strong><small>Todo a un clic</small></span><span class="preview-line"></span></div>
+            </div>
+            <span class="story-foot">Simple. Seguro. A tu manera.</span>
+        </section>
+        <section class="login-panel" aria-labelledby="login-title">
+            <div class="login-card">
+                <span class="eyebrow">BIENVENIDO A ARCHIVOSDRIVE</span>
+                <h2 id="login-title">Tu espacio te espera.</h2>
+                <p class="login-intro">Inicia sesión para acceder a tus archivos y conectar tu Google Drive.</p>
+                @if (Model.ShowSignInError) { <p class="login-error" role="alert">No pudimos iniciar sesión. Comprueba tu cuenta e inténtalo de nuevo.</p> }
+                <form method="post" asp-page-handler="Google">
+                    <button class="provider-button" type="submit">
+                        <svg width="22" height="22" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.28 5.48-4.82 7.18l7.73 6C44.36 38.03 46.98 31.86 46.98 24.55z"/><path fill="#FBBC05" d="M10.53 28.59A14.4 14.4 0 0 1 9.75 24c0-1.59.27-3.13.76-4.59l-7.98-6.2A24 24 0 0 0 0 24c0 3.87.93 7.51 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.73-6c-2.15 1.45-4.92 2.3-8.17 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>
+                        <span>Continuar con Google</span><span aria-hidden="true">→</span>
+                    </button>
+                </form>
+                <p class="login-note">Al continuar, accederás con tu cuenta de Google. La conexión a Drive se solicita por separado.</p>
+                <div class="provider-divider"><span>OTRAS OPCIONES</span></div>
+                <div class="other-providers">
+                    <a class="provider-button" asp-page="/EnConstruccion" asp-route-proveedor="Microsoft"><span class="microsoft-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span>Continuar con Microsoft</span><span aria-hidden="true">→</span></a>
+                    <a class="provider-button" asp-page="/EnConstruccion" asp-route-proveedor="Apple"><svg class="apple-mark" viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M17.05 12.54c.02 2.13 1.87 2.84 1.89 2.85-.02.05-.3 1.03-.97 2.04-.58.87-1.18 1.73-2.12 1.75-.92.02-1.22-.56-2.27-.56-1.06 0-1.39.54-2.26.58-.91.03-1.6-.94-2.18-1.8-1.19-1.76-2.1-4.97-.88-7.13a3.37 3.37 0 0 1 2.85-1.73c.89-.02 1.73.62 2.27.62.54 0 1.56-.77 2.63-.66.45.02 1.72.18 2.53 1.38-.06.04-1.51.9-1.49 2.66ZM15.67 7.4a4.07 4.07 0 0 0 .93-2.95 4.14 4.14 0 0 0-2.67 1.4 3.91 3.91 0 0 0-.95 2.85c1.01.08 2.05-.52 2.69-1.3Z"/></svg><span>Continuar con Apple</span><span aria-hidden="true">→</span></a>
+                </div>
+            </div>
+            <span class="login-panel-foot">© @DateTime.Now.Year ArchivosDrive · Tus archivos, a tu alcance.</span>
+        </section>
+    </main>
+</body>
+</html>

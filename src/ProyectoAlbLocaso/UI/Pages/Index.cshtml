@@ -1,9 +1,13 @@
-﻿@page
+@page
 @model IndexModel
 @{
-    ViewData["Title"] = "Home page";
+    ViewData["Title"] = "Inicio";
 }
-
-<form method="post" asp-page-handler="ConnectGoogle">
-    <button type="submit">Conectar con Google</button>
-</form>
+<div class="page-heading"><div><span class="eyebrow">TU ESPACIO, A TU RITMO</span><h1>Bienvenido a ArchivosDrive<span class="accent-dot">.</span></h1><p>Un lugar para explorar tus archivos, sin perderte en el camino.</p></div><span class="heading-decoration" aria-hidden="true">✦</span></div>
+<section class="hero-card" aria-labelledby="connect-title">
+    <div class="hero-orb hero-orb-one"></div><div class="hero-orb hero-orb-two"></div>
+    <div class="hero-content"><span class="hero-kicker">EMPIEZA AQUÍ</span><h2 id="connect-title">Tus archivos, más cerca que nunca.</h2><p>Conecta Google Drive para recorrer tus carpetas, fotografías y videos desde un mismo lugar.</p><form method="post" asp-page-handler="ConnectGoogle"><button class="primary-action" type="submit"><span class="google-g" aria-hidden="true">G</span> Conectar con Google <span aria-hidden="true">→</span></button></form></div>
+    <div class="hero-visual" aria-hidden="true"><div class="hero-stack-card hero-stack-back"></div><div class="hero-stack-card hero-stack-mid"></div><div class="hero-stack-card hero-stack-front"><span>▦</span><i></i><i></i><i></i></div></div>
+</section>
+<div class="section-heading"><div><span class="eyebrow">EXPLORA TU ESPACIO</span><h2>Todo comienza aquí</h2></div></div>
+<div class="feature-grid"><article class="feature-card"><span class="feature-icon feature-icon-blue" aria-hidden="true">▦</span><h3>Carpetas ordenadas</h3><p>Navega por la estructura de tu Drive y encuentra cada cosa en su lugar.</p></article><article class="feature-card"><span class="feature-icon feature-icon-purple" aria-hidden="true">▧</span><h3>Recuerdos a la vista</h3><p>Encuentra tus imágenes y videos sin tener que revisar archivo por archivo.</p></article><article class="feature-card"><span class="feature-icon feature-icon-peach" aria-hidden="true">↗</span><h3>Abre en Drive</h3><p>Accede al archivo original en Google Drive cuando necesites verlo.</p></article></div>

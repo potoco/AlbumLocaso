@@ -209,7 +209,12 @@ builder.Services.AddAuthentication()
 // RAZOR PAGES
 // ============================================================
 
-builder.Services.AddRazorPages();
+builder.Services.AddRazorPages(options =>
+{
+    options.Conventions.AuthorizeFolder("/");
+    options.Conventions.AllowAnonymousToPage("/Login");
+    options.Conventions.AllowAnonymousToPage("/EnConstruccion");
+});
 builder.Services.ConfigureApplicationCookie(options =>
 {
     options.LoginPath = "/Login";

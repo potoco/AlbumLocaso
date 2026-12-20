@@ -21,6 +21,7 @@ public class LogoutModel : PageModel
     {
 
         await _signInManager.SignOutAsync();
+        await HttpContext.SignOutAsync("GoogleDriveTemp");
 
         return RedirectToPage("/Login");
     }

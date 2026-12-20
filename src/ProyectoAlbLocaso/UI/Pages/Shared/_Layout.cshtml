@@ -1,27 +1,36 @@
-﻿<!DOCTYPE html>
-<html lang="en">
+<!doctype html>
+<html lang="es">
 <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>@ViewData["Title"] - UI</title>
-    <script type="importmap"></script>
-    <link rel="stylesheet" href="~/lib/bootstrap/dist/css/bootstrap.min.css" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f5f7fb" />
+    <title>@ViewData["Title"] · ArchivosDrive</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-MKn5NWVBEuQXJE7TSKSgPUmMiSCmVTfCsR+VSSeQpHnoyJQZZFn/kBn+Ht5jZDPQ" crossorigin="anonymous" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
-    <link rel="stylesheet" href="~/UI.styles.css" asp-append-version="true" />
 </head>
-<body>
-
-    <div class="container">
-        <main role="main" class="pb-3">
-            @RenderBody()
-        </main>
+<body class="app-page">
+    <div class="app-shell">
+        <aside class="app-sidebar" aria-label="Navegación principal">
+            <a class="brand" asp-page="/Index"><span class="brand-mark" aria-hidden="true">A</span><span>ArchivosDrive<span class="brand-dot">.</span></span></a>
+            <div class="sidebar-group-label">ESPACIO DE TRABAJO</div>
+            <nav class="sidebar-nav">
+                <a asp-page="/Index" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? "is-active" : "")"><span class="nav-icon" aria-hidden="true">⌂</span> Inicio</a>
+                <a asp-page="/Google/Drive" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Google/Drive" ? "is-active" : "")"><span class="nav-icon" aria-hidden="true">▦</span> Mis archivos</a>
+            </nav>
+            <div class="sidebar-group-label sidebar-group-second">CONEXIONES</div>
+            <div class="connection-label"><span class="connection-icon">G</span><span>Google Drive<small>Archivos multimedia</small></span></div>
+            <div class="sidebar-bottom"><div class="sidebar-help"><span aria-hidden="true">✦</span><strong>Todo en su lugar</strong><p>Conecta tus servicios para reunir tus archivos aquí.</p></div></div>
+        </aside>
+        <div class="app-main">
+            <header class="app-header">
+                <div class="header-left"><span class="header-overline">ESPACIO PERSONAL</span><span class="header-separator">/</span><span class="header-page">@ViewData["Title"]</span></div>
+                <div class="header-right"><span class="header-user" title="@User.Identity?.Name">@(User.Identity?.Name ?? "Mi cuenta")</span><span class="user-avatar" aria-hidden="true">@((User.Identity?.Name ?? "U").Substring(0, 1).ToUpperInvariant())</span><form method="post" asp-page="/Logout" asp-page-handler="Logout"><button type="submit" class="signout-button">Salir</button></form></div>
+            </header>
+            <main id="main-content" class="content-area">@RenderBody()</main>
+        </div>
     </div>
-
-
-    <script src="~/lib/jquery/dist/jquery.min.js"></script>
-    <script src="~/lib/bootstrap/dist/js/bootstrap.bundle.min.js"></script>
+    <script type="module" src="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/js/bootstrap.bundle.min.js" integrity="sha384-+PW0IDVGGwmpaBQvcXY+W0BcpHpITFB3dSfSoGvDdHtLbrLpSbpGcvtQRM/BJpz+" crossorigin="anonymous"></script>
     <script src="~/js/site.js" asp-append-version="true"></script>
-
     @await RenderSectionAsync("Scripts", required: false)
 </body>
 </html>
