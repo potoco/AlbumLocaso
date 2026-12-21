@@ -1,5 +1,18 @@
 @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');
-.login-error{background:#fff0ee;color:#a8443d;border:1px solid #ffd9d3;border-radius:9px;padding:11px 13px;font-size:.76rem;line-height:1.5;margin-bottom:17px}
+.login-alert{font-size:.77rem;line-height:1.5;border-radius:10px}
+.email-check-form label{display:block;font-size:.78rem;font-weight:800;color:#34415a;margin-bottom:10px}
+.email-check-row{display:flex;gap:9px}
+.email-check-row input{min-width:0;flex:1;height:52px;padding:0 15px;border:1px solid #dce3ef;border-radius:10px;background:#fff;color:var(--ink);font-size:.84rem}
+.email-check-row input::placeholder{color:#aab5c5}
+.email-check-row input:focus{outline:2px solid #b8c8ff;border-color:#748df2}
+.email-check-row button{width:56px;flex:none;border:0;border-radius:10px;background:var(--blue);color:#fff;font-weight:800;font-size:.84rem}
+.email-check-row button:hover{background:var(--blue-dark)}
+.email-validation{display:block;min-height:19px;margin-top:5px;color:#bd4c44;font-size:.72rem}
+.email-validation:empty{min-height:0;margin:0}
+.account-feedback{display:flex;align-items:flex-start;gap:12px;margin-top:19px;padding:14px 15px;border-radius:11px}
+.account-feedback-icon{display:grid;place-items:center;flex:none;width:24px;height:24px;border:1px solid currentColor;border-radius:50%;font-size:.75rem;font-weight:800;line-height:1}
+.account-feedback strong{display:block;font-size:.77rem;line-height:1.45;overflow-wrap:anywhere}
+.account-feedback p{margin:4px 0 0;color:inherit;opacity:.85;font-size:.73rem;line-height:1.5}
 .app-sidebar .brand{font-size:1.14rem;letter-spacing:-.065em}
 .brand-light{font-size:1.35rem;letter-spacing:-.065em}
 .other-providers{display:grid;gap:10px}

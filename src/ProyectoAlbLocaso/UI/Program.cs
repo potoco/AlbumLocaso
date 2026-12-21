@@ -9,6 +9,7 @@ using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.WebUtilities;
 using Microsoft.EntityFrameworkCore;
 using System.Security.Claims;
 
@@ -203,6 +204,22 @@ builder.Services.AddAuthentication()
         // los scopes openid, profile y email.
 
         options.ClaimActions.MapJsonKey("email_verified", "verified_email");
+
+        options.Events.OnRedirectToAuthorizationEndpoint = context =>
+        {
+            if (context.Properties.Items.TryGetValue("ExpectedEmail", out var expectedEmail) &&
+                !string.IsNullOrWhiteSpace(expectedEmail))
+            {
+                context.Response.Redirect(QueryHelpers.AddQueryString(
+                    context.RedirectUri, "login_hint", expectedEmail));
+            }
+            else
+            {
+                context.Response.Redirect(QueryHelpers.AddQueryString(
+                    context.RedirectUri, "prompt", "select_account"));
+            }
+            return Task.CompletedTask;
+        };
     });
 
 // ============================================================
@@ -225,7 +242,7 @@ builder.Services.ConfigureApplicationCookie(options =>
     options.Cookie.SecurePolicy = CookieSecurePolicy.Always;
     options.Cookie.SameSite = SameSiteMode.Lax;
 
-    options.ExpireTimeSpan = TimeSpan.FromMinutes(30);
+    options.ExpireTimeSpan = TimeSpan.FromDays(30);
     options.SlidingExpiration = true;
 });
 
