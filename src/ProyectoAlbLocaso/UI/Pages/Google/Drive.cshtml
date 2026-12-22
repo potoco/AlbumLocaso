@@ -4,13 +4,33 @@
     ViewData["Title"] = "Fotos y videos";
     var folders = Model.Folders.ToList();
     var files = Model.MediaFiles.ToList();
+    var importSuccess = TempData["ImportSuccess"] as string;
+    var importError = TempData["ImportError"] as string;
 }
 <div class="page-heading drive-heading"><div><span class="eyebrow">GOOGLE DRIVE</span><h1>Fotos y videos<span class="accent-dot">.</span></h1><p>Explorá las carpetas donde guardaste tus recuerdos.</p></div><div class="drive-source"><span class="connection-icon">G</span><span>Conectado con Google</span></div></div>
+@if (importSuccess != null) { <div class="alert theme-success" role="status">@importSuccess</div> }
+@if (importError != null) { <div class="alert theme-danger" role="alert">@importError</div> }
+<dialog id="import-progress-dialog" class="import-dialog" aria-labelledby="import-progress-title" aria-describedby="import-progress-description">
+    <span class="import-spinner" aria-hidden="true"></span>
+    <h2 id="import-progress-title">Importando fotos</h2>
+    <p id="import-progress-description">Esperá mientras copiamos las fotos a AlbumKra. Este proceso puede tardar unos minutos.</p>
+    <p id="import-folder-name" class="import-folder-name"></p>
+</dialog>
+@if (importSuccess != null || importError != null)
+{
+    <dialog id="import-result-dialog" class="import-dialog import-result-dialog" aria-labelledby="import-result-title" aria-describedby="import-result-description">
+        <span class="import-result-icon @(importSuccess != null ? "import-result-success" : "import-result-error")" aria-hidden="true">@(importSuccess != null ? "✓" : "!")</span>
+        <h2 id="import-result-title">@(importSuccess != null ? "Importación finalizada" : "No se pudo importar")</h2>
+        <p id="import-result-description">@(importSuccess ?? importError)</p>
+        <form method="dialog"><button type="submit" class="import-dialog-close">Entendido</button></form>
+    </dialog>
+}
 <nav class="crumbs" aria-label="Ruta de carpetas"><a asp-page="/Google/Drive">Mi unidad</a>@if (!string.IsNullOrEmpty(Model.CurrentFolderId)) { <span aria-hidden="true">/</span><span aria-current="page">@Model.CurrentFolderName</span> }</nav>
 <div class="drive-toolbar"><div class="search-box"><span aria-hidden="true">⌕</span><input id="file-search" type="search" placeholder="Buscar en esta carpeta..." aria-label="Buscar en esta carpeta" autocomplete="off" /></div><span class="item-count">@(folders.Count + files.Count) elementos</span></div>
 <section class="drive-section" aria-labelledby="folders-title"><div class="section-heading"><div><span class="eyebrow">ORGANIZA</span><h2 id="folders-title">Carpetas <span class="section-count">@folders.Count</span></h2></div></div>
+    <p class="folder-import-note">Importá las fotos JPG y PNG de una carpeta. Las subcarpetas no se incluyen.</p>
     @if (folders.Count == 0) { <div class="empty-state">No hay carpetas en esta ubicación.</div> }
-    else { <div class="folder-grid" data-search-group="folders">@foreach (var folder in folders) { <a class="folder-card" asp-page="/Google/Drive" asp-route-folderId="@folder.Id" asp-route-folderName="@folder.Name" data-search-name="@folder.Name"><span class="folder-icon" aria-hidden="true">▰</span><span class="folder-name">@folder.Name</span><span class="folder-arrow" aria-hidden="true">↗</span></a> }</div> }
+    else { <div class="folder-grid" data-search-group="folders">@foreach (var folder in folders) { <div class="folder-card" data-search-name="@folder.Name"><a class="folder-open" asp-page="/Google/Drive" asp-route-folderId="@folder.Id" asp-route-folderName="@folder.Name" aria-label="Abrir carpeta @folder.Name"><span class="folder-icon" aria-hidden="true">▰</span><span class="folder-name">@folder.Name</span><span class="folder-arrow" aria-hidden="true">↗</span></a><form method="post" asp-page-handler="Import" class="folder-import-form" data-folder-name="@folder.Name"><input type="hidden" name="folderId" value="@folder.Id" /><input type="hidden" name="parentFolderId" value="@Model.CurrentFolderId" /><input type="hidden" name="parentFolderName" value="@Model.CurrentFolderName" /><button type="submit" class="folder-import-button" title="Importar fotos JPG y PNG de @folder.Name" aria-label="Importar fotos de @folder.Name">Importar</button></form></div> }</div> }
 </section>
 <section class="drive-section media-section" aria-labelledby="media-title"><div class="section-heading"><div><span class="eyebrow">TUS RECUERDOS</span><h2 id="media-title">Fotos y videos <span class="section-count">@files.Count</span></h2></div></div>
     @if (files.Count == 0) { <div class="empty-state">No hay imágenes ni videos en esta ubicación.</div> }

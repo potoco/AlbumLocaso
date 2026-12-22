@@ -121,7 +121,7 @@ builder.Services.AddAuthentication()
         options.SaveTokens = false;
 
         options.Scope.Add(
-            "https://www.googleapis.com/auth/drive.metadata.readonly");
+            "https://www.googleapis.com/auth/drive.readonly");
 
         options.Events.OnRedirectToAuthorizationEndpoint = context =>
         {
@@ -318,6 +318,8 @@ if (!app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
+
+app.UseStaticFiles();
 
 app.UseRouting();
 

@@ -2,6 +2,7 @@
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Drive.v3;
 using Google.Apis.Services;
+using Google.Apis.Download;
 using System.Security.Claims;
 
 namespace FrontUI.Services.Cloud.Google;
@@ -10,13 +11,15 @@ public class GoogleDriveService : ICloudStorageService
 {
     private readonly ICloudConnectionStore _connectionStore;
     private readonly IHttpContextAccessor _httpContextAccessor;
+    private readonly IWebHostEnvironment _environment;
 
 
 
-    public GoogleDriveService(ICloudConnectionStore connectionStore, IHttpContextAccessor httpContextAccessor)
+    public GoogleDriveService(ICloudConnectionStore connectionStore, IHttpContextAccessor httpContextAccessor, IWebHostEnvironment environment)
     {
         _connectionStore = connectionStore;
         _httpContextAccessor = httpContextAccessor; 
+        _environment = environment;
     }
 
     public async Task<IEnumerable<CloudFolder>> GetFoldersAsync(
@@ -192,6 +195,134 @@ public class GoogleDriveService : ICloudStorageService
         } while (!string.IsNullOrEmpty(request.PageToken));
 
         return files;
+    }
+
+    public async Task<AlbumImportResult> ImportFolderAsync(
+        Guid connectionId, string folderId, CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(folderId))
+            throw new InvalidOperationException("Elegí una carpeta de Google Drive para importar.");
+
+        var userId = _httpContextAccessor.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier);
+        if (string.IsNullOrEmpty(userId))
+            throw new UnauthorizedAccessException("El usuario no está autenticado.");
+
+        var connection = await _connectionStore.GetAsync(connectionId, userId);
+        if (connection == null || connection.Provider != "Google" || connection.ExpiresAt <= DateTimeOffset.UtcNow)
+            throw new InvalidOperationException("La conexión con Google Drive venció. Volvé a conectarla desde Inicio.");
+
+        using var driveService = new DriveService(new BaseClientService.Initializer
+        {
+            HttpClientInitializer = GoogleCredential.FromAccessToken(connection.AccessToken),
+            ApplicationName = "AlbumKra"
+        });
+
+        var folderRequest = driveService.Files.Get(folderId);
+        folderRequest.Fields = "id, name, mimeType, trashed";
+        var folder = await folderRequest.ExecuteAsync(cancellationToken);
+        if (folder.MimeType != "application/vnd.google-apps.folder" || folder.Trashed == true)
+            throw new InvalidOperationException("La carpeta seleccionada ya no está disponible.");
+
+        var folderName = SafeName(folder.Name);
+        var albumRoot = Path.Combine(_environment.WebRootPath, "album");
+        var destination = Path.Combine(albumRoot, folderName);
+        if (Directory.Exists(destination))
+            throw new InvalidOperationException($"Ya existe un álbum llamado «{folderName}». No se importó para evitar reemplazar fotos.");
+
+        var escapedFolderId = folderId.Replace("\\", "\\\\").Replace("'", "\\'");
+        var request = driveService.Files.List();
+        request.Q = $"'{escapedFolderId}' in parents and trashed = false and (mimeType = 'image/jpeg' or mimeType = 'image/png')";
+        request.Fields = "nextPageToken, files(id, name, mimeType)";
+        request.PageSize = 100;
+        var images = new List<global::Google.Apis.Drive.v3.Data.File>();
+        do
+        {
+            var page = await request.ExecuteAsync(cancellationToken);
+            if (page.Files != null)
+                images.AddRange(page.Files.Where(file => IsAllowedImage(file.Name, file.MimeType)));
+            request.PageToken = page.NextPageToken;
+        } while (!string.IsNullOrEmpty(request.PageToken));
+
+        if (images.Count == 0)
+            throw new InvalidOperationException("La carpeta no contiene archivos JPG o PNG en su nivel principal.");
+
+        Directory.CreateDirectory(albumRoot);
+        var staging = Path.Combine(albumRoot, $".import-{Guid.NewGuid():N}");
+        Directory.CreateDirectory(staging);
+        try
+        {
+            var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var image in images)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                var imageName = UniqueName(SafeName(image.Name), usedNames);
+                var imagePath = Path.Combine(staging, imageName);
+                await using (var stream = new FileStream(imagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                {
+                    var download = await driveService.Files.Get(image.Id).DownloadAsync(stream, cancellationToken);
+                    if (download.Status != DownloadStatus.Completed)
+                        throw new IOException($"No se pudo descargar {image.Name}.", download.Exception);
+                }
+                if (!HasImageSignature(imagePath, image.MimeType))
+                    throw new InvalidOperationException($"«{image.Name}» no contiene una imagen JPG o PNG válida.");
+            }
+
+            Directory.Move(staging, destination);
+        }
+        finally
+        {
+            if (Directory.Exists(staging))
+                Directory.Delete(staging, recursive: true);
+        }
+
+        return new AlbumImportResult(folderName, images.Count);
+    }
+
+    private static bool IsAllowedImage(string? name, string? mimeType)
+    {
+        if (string.IsNullOrEmpty(name)) return false;
+        var extension = Path.GetExtension(name);
+        return (mimeType == "image/jpeg" && (extension.Equals(".jpg", StringComparison.OrdinalIgnoreCase) ||
+                                              extension.Equals(".jpeg", StringComparison.OrdinalIgnoreCase))) ||
+               (mimeType == "image/png" && extension.Equals(".png", StringComparison.OrdinalIgnoreCase));
+    }
+
+    private static string SafeName(string? name)
+    {
+        if (string.IsNullOrWhiteSpace(name))
+            throw new InvalidOperationException("El nombre de la carpeta o la foto no es válido.");
+        var invalid = Path.GetInvalidFileNameChars();
+        var clean = new string(name.Select(character =>
+            char.IsControl(character) || "<>:\"/\\|?*".Contains(character) || invalid.Contains(character)
+                ? '_'
+                : character).ToArray()).Trim().Trim('.');
+        if (string.IsNullOrWhiteSpace(clean))
+            throw new InvalidOperationException("El nombre de la carpeta o la foto no es válido.");
+        var stem = Path.GetFileNameWithoutExtension(clean).ToUpperInvariant();
+        if (System.Text.RegularExpressions.Regex.IsMatch(stem, "^(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])$"))
+            clean = "_" + clean;
+        return clean;
+    }
+
+    private static string UniqueName(string name, HashSet<string> usedNames)
+    {
+        var candidate = name;
+        var suffix = 2;
+        while (!usedNames.Add(candidate))
+        {
+            candidate = $"{Path.GetFileNameWithoutExtension(name)} ({suffix++}){Path.GetExtension(name)}";
+        }
+        return candidate;
+    }
+
+    private static bool HasImageSignature(string path, string mimeType)
+    {
+        Span<byte> signature = stackalloc byte[8];
+        using var file = System.IO.File.OpenRead(path);
+        var count = file.Read(signature);
+        return mimeType == "image/png"
+            ? count >= 8 && signature.SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 })
+            : count >= 3 && signature[0] == 0xFF && signature[1] == 0xD8 && signature[2] == 0xFF;
     }
 
 }

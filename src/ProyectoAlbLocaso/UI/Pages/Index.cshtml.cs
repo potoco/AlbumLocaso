@@ -10,14 +10,27 @@ namespace FrontUI.Pages;
 [ResponseCache(Duration = 0,Location = ResponseCacheLocation.None,NoStore = true)]
 public class IndexModel : PageModel
 {
+    private readonly IWebHostEnvironment _environment;
+
+    public IndexModel(IWebHostEnvironment environment)
+    {
+        _environment = environment;
+    }
+
+    public IReadOnlyList<string> ImportedAlbums { get; private set; } = [];
+
     public void OnGet()
     {
-        var autenticado = User.Identity?.IsAuthenticated;
+        var albumRoot = Path.Combine(_environment.WebRootPath, "album");
+        if (!Directory.Exists(albumRoot))
+            return;
 
-        var esquema = User.Identity?.AuthenticationType;
-
-        var userId = User.FindFirstValue(
-            ClaimTypes.NameIdentifier);
+        ImportedAlbums = Directory.EnumerateDirectories(albumRoot)
+            .Select(Path.GetFileName)
+            .Where(name => !string.IsNullOrWhiteSpace(name) && !name.StartsWith(".import-", StringComparison.Ordinal))
+            .Select(name => name!)
+            .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+            .ToArray();
     }
     public IActionResult OnPostConnectGoogle()
     {

@@ -56,14 +56,11 @@ button{cursor:pointer}
 .sidebar-link{display:flex;align-items:center;gap:12px;min-height:45px;padding:0 14px;border-radius:11px;color:#6e7a90;font-size:.88rem;font-weight:700}
 .sidebar-link:hover,.sidebar-link.is-active{color:var(--blue);background:#eef2ff}
 .nav-icon{font-size:1.5rem;line-height:1;width:20px;text-align:center;font-weight:400}
-.connection-label{display:flex;align-items:center;gap:11px;padding:7px 12px;font-size:.84rem;font-weight:700;color:#3e4b63}
-.connection-label small{display:block;font-weight:500;color:#a0aabc;margin-top:2px;font-size:.72rem}
+.sidebar-drive-form{margin:0}
+.sidebar-drive-button{display:flex;align-items:center;gap:12px;width:100%;min-height:45px;padding:0 14px;border:0;border-radius:11px;background:transparent;color:#6e7a90;font-size:.88rem;font-weight:700;text-align:left}
+.sidebar-drive-button:hover{color:var(--blue);background:#eef2ff}
+.sidebar-drive-mark{width:20px;text-align:center;color:#4285f4;font-size:1.1rem;font-weight:800}
 .connection-icon{display:grid;place-items:center;width:32px;height:32px;flex:none;border-radius:10px;background:#fff;border:1px solid #e8eaf1;color:#4285f4;font-weight:800;font-size:1.1rem;box-shadow:0 3px 10px #2734570b}
-.sidebar-bottom{margin-top:auto}
-.sidebar-help{background:#f0f3ff;border-radius:16px;padding:18px 18px 14px}
-.sidebar-help>span{display:block;color:var(--blue);font-size:1.45rem;margin-bottom:9px}
-.sidebar-help strong{font-size:.83rem}
-.sidebar-help p{font-size:.73rem;line-height:1.55;color:#8290a8;margin:5px 0}
 .app-main{min-width:0;flex:1}
 .app-header{height:80px;background:#fff;border-bottom:1px solid var(--line);display:flex;align-items:center;justify-content:space-between;padding:0 clamp(28px,5vw,75px);gap:20px}
 .header-left,.header-right{display:flex;align-items:center;gap:18px}
@@ -104,6 +101,11 @@ button{cursor:pointer}
 .section-heading .eyebrow{margin-bottom:8px}
 .section-heading h2{font-size:1.25rem;font-weight:800;letter-spacing:-.04em;margin:0}
 .feature-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.album-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:16px}
+.album-card{min-width:0;min-height:180px;padding:24px;border:1px solid var(--line);border-radius:16px;background:#fff;display:flex;flex-direction:column;align-items:flex-start}
+.album-card-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:13px;background:#eaf0ff;color:#4f72ee;font-size:1.6rem;margin-bottom:22px}
+.album-card-name{font-size:1rem;font-weight:800;line-height:1.35;overflow-wrap:anywhere}
+.album-card-caption{font-size:.74rem;color:var(--muted);margin-top:5px}
 .feature-card{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px;min-height:195px}
 .feature-icon{display:grid;place-items:center;width:43px;height:43px;border-radius:12px;font-size:1.4rem;margin-bottom:22px}
 .feature-icon-blue{background:#eaf0ff;color:#4f72ee}
@@ -126,8 +128,27 @@ button{cursor:pointer}
 .drive-section .section-heading{margin:0 0 17px}
 .section-count{font-family:'DM Sans',sans-serif;color:#9ba8bb;font-size:.77rem;background:#e9edf5;border-radius:12px;padding:3px 7px;vertical-align:middle;letter-spacing:0}
 .folder-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.folder-import-note{font-size:.76rem;color:var(--muted);margin:0 0 14px}
 .folder-card{display:flex;align-items:center;gap:13px;min-width:0;min-height:72px;padding:13px 16px;border:1px solid var(--line);border-radius:12px;background:#fff;color:#34415a}
-.folder-card:hover{border-color:#b9c7ff;box-shadow:0 8px 20px #3b58a412;color:#2b4ddc}
+.folder-card:hover{border-color:#b9c7ff;box-shadow:0 8px 20px #3b58a412}
+.folder-open{display:flex;align-items:center;gap:13px;min-width:0;flex:1;color:#34415a}
+.folder-open:hover{color:var(--blue)}
+.folder-import-form{flex:none}
+.folder-import-button{border:1px solid #cbd6ff;background:#eef2ff;color:#3154dc;border-radius:8px;padding:8px 10px;font-size:.72rem;font-weight:800}
+.folder-import-button:hover{background:#dfe7ff}
+.import-dialog{width:min(430px,calc(100% - 32px));max-width:none;border:1px solid var(--line);border-radius:20px;background:#fff;color:var(--ink);padding:35px;text-align:center;box-shadow:0 24px 70px #192e6450}
+.import-dialog::backdrop{background:#15223d8c}
+.import-dialog h2{font-size:1.45rem;font-weight:800;letter-spacing:-.04em;margin:18px 0 10px}
+.import-dialog p{color:var(--muted);font-size:.85rem;line-height:1.6;margin:0}
+.import-spinner{display:block;width:48px;height:48px;margin:0 auto;border:4px solid #e6ebff;border-top-color:var(--blue);border-radius:50%;animation:import-spin .9s linear infinite}
+.import-dialog .import-folder-name{font-weight:700;color:var(--ink);margin-top:14px;overflow-wrap:anywhere}
+.import-result-icon{display:grid;place-items:center;width:52px;height:52px;margin:0 auto;border-radius:50%;font-size:1.4rem;font-weight:800}
+.import-result-success{background:#e5f6ef;color:#22956d}
+.import-result-error{background:#fff0ee;color:#db655b}
+.import-dialog-close{margin-top:25px;border:0;border-radius:10px;background:var(--blue);color:#fff;padding:11px 22px;font-size:.82rem;font-weight:800}
+.import-dialog-close:hover{background:var(--blue-dark)}
+@keyframes import-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.import-spinner{animation:none;border-color:var(--blue)}}
 .folder-icon{color:#5577ec;background:#edf1ff;border-radius:9px;display:grid;place-items:center;width:39px;height:39px;flex:none;font-size:1.4rem}
 .folder-name{font-size:.79rem;font-weight:800;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .folder-arrow{margin-left:auto;color:#aeb9cb}
@@ -197,7 +218,9 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9bb2
 .app-sidebar{position:static;width:100%;height:auto;padding:18px 25px;border-right:0;border-bottom:1px solid var(--line)}
 .app-sidebar .brand{margin:0 0 17px}
 .sidebar-nav{display:flex}
-.sidebar-group-label,.connection-label,.sidebar-bottom{display:none}
+.sidebar-group-label{display:none}
+.sidebar-group-second{display:block;margin:14px 12px 6px}
+.sidebar-drive-form{width:max-content}
 .app-header{height:65px}
 .login-shell{grid-template-columns:1fr}
 .login-story{min-height:370px;padding:35px}

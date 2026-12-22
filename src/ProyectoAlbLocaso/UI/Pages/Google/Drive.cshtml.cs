@@ -60,4 +60,35 @@ public class DriveModel : PageModel
             return RedirectToPage("/Index");
         }
     }
+
+    public async Task<IActionResult> OnPostImportAsync(string folderId, string? parentFolderId, string? parentFolderName)
+    {
+        var auth = await HttpContext.AuthenticateAsync("GoogleDriveTemp");
+        if (!auth.Succeeded || !Guid.TryParse(auth.Principal?.FindFirst("CloudConnectionId")?.Value, out var connectionId))
+            return RedirectToPage("/Index");
+
+        try
+        {
+            var result = await _cloudStorage.ImportFolderAsync(connectionId, folderId, HttpContext.RequestAborted);
+            TempData["ImportSuccess"] = $"Se importaron {result.ImageCount} fotos de «{result.FolderName}» a AlbumKra.";
+        }
+        catch (InvalidOperationException ex)
+        {
+            TempData["ImportError"] = ex.Message;
+        }
+        catch (IOException)
+        {
+            TempData["ImportError"] = "No se pudo guardar el álbum. Comprobá el espacio disponible e intentá de nuevo.";
+        }
+        catch (UnauthorizedAccessException)
+        {
+            TempData["ImportError"] = "No se pudo guardar el álbum. Comprobá los permisos de la carpeta de destino.";
+        }
+        catch (global::Google.GoogleApiException)
+        {
+            TempData["ImportError"] = "No se pudieron descargar las fotos. Volvé a conectar Google Drive e intentá de nuevo.";
+        }
+
+        return RedirectToPage("/Google/Drive", new { folderId = parentFolderId, folderName = parentFolderName });
+    }
 }

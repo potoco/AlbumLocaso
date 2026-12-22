@@ -33,11 +33,9 @@
             <div class="sidebar-group-label">TUS RECUERDOS</div>
             <nav class="sidebar-nav">
                 <a asp-page="/Index" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Index" ? "is-active" : "")"><span class="nav-icon" aria-hidden="true">⌂</span> Inicio</a>
-                <a asp-page="/Google/Drive" class="sidebar-link @(ViewContext.RouteData.Values["page"]?.ToString() == "/Google/Drive" ? "is-active" : "")"><span class="nav-icon" aria-hidden="true">▦</span> Fotos y videos</a>
             </nav>
             <div class="sidebar-group-label sidebar-group-second">CONEXIONES</div>
-            <div class="connection-label"><span class="connection-icon">G</span><span>Google Drive<small>Tus fotos y videos</small></span></div>
-            <div class="sidebar-bottom"><div class="sidebar-help"><span aria-hidden="true">✦</span><strong>Volvé a esos momentos</strong><p>Conectá Google Drive para encontrar tus fotos y videos.</p></div></div>
+            <form method="post" asp-page="/Index" asp-page-handler="ConnectGoogle" class="sidebar-drive-form"><button type="submit" class="sidebar-drive-button"><span class="sidebar-drive-mark" aria-hidden="true">G</span> Ir a Drive</button></form>
         </aside>
         <div class="app-main">
             <header class="app-header">
