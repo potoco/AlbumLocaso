@@ -1,18 +1,18 @@
 @page
 @model FrontUI.Pages.Google.DriveModel
 @{
-    ViewData["Title"] = "Mis archivos";
+    ViewData["Title"] = "Fotos y videos";
     var folders = Model.Folders.ToList();
     var files = Model.MediaFiles.ToList();
 }
-<div class="page-heading drive-heading"><div><span class="eyebrow">GOOGLE DRIVE</span><h1>Mis archivos<span class="accent-dot">.</span></h1><p>Explora tus carpetas, imágenes y videos.</p></div><div class="drive-source"><span class="connection-icon">G</span><span>Conectado con Google</span></div></div>
+<div class="page-heading drive-heading"><div><span class="eyebrow">GOOGLE DRIVE</span><h1>Fotos y videos<span class="accent-dot">.</span></h1><p>Explorá las carpetas donde guardaste tus recuerdos.</p></div><div class="drive-source"><span class="connection-icon">G</span><span>Conectado con Google</span></div></div>
 <nav class="crumbs" aria-label="Ruta de carpetas"><a asp-page="/Google/Drive">Mi unidad</a>@if (!string.IsNullOrEmpty(Model.CurrentFolderId)) { <span aria-hidden="true">/</span><span aria-current="page">@Model.CurrentFolderName</span> }</nav>
 <div class="drive-toolbar"><div class="search-box"><span aria-hidden="true">⌕</span><input id="file-search" type="search" placeholder="Buscar en esta carpeta..." aria-label="Buscar en esta carpeta" autocomplete="off" /></div><span class="item-count">@(folders.Count + files.Count) elementos</span></div>
 <section class="drive-section" aria-labelledby="folders-title"><div class="section-heading"><div><span class="eyebrow">ORGANIZA</span><h2 id="folders-title">Carpetas <span class="section-count">@folders.Count</span></h2></div></div>
     @if (folders.Count == 0) { <div class="empty-state">No hay carpetas en esta ubicación.</div> }
     else { <div class="folder-grid" data-search-group="folders">@foreach (var folder in folders) { <a class="folder-card" asp-page="/Google/Drive" asp-route-folderId="@folder.Id" asp-route-folderName="@folder.Name" data-search-name="@folder.Name"><span class="folder-icon" aria-hidden="true">▰</span><span class="folder-name">@folder.Name</span><span class="folder-arrow" aria-hidden="true">↗</span></a> }</div> }
 </section>
-<section class="drive-section media-section" aria-labelledby="media-title"><div class="section-heading"><div><span class="eyebrow">TUS RECUERDOS</span><h2 id="media-title">Archivos multimedia <span class="section-count">@files.Count</span></h2></div></div>
+<section class="drive-section media-section" aria-labelledby="media-title"><div class="section-heading"><div><span class="eyebrow">TUS RECUERDOS</span><h2 id="media-title">Fotos y videos <span class="section-count">@files.Count</span></h2></div></div>
     @if (files.Count == 0) { <div class="empty-state">No hay imágenes ni videos en esta ubicación.</div> }
     else { <div class="file-list" data-search-group="files"><div class="file-list-head"><span>NOMBRE</span><span>TIPO</span><span>TAMAÑO</span><span></span></div>@foreach (var file in files) { var isVideo = file.MimeType.StartsWith("video/", StringComparison.OrdinalIgnoreCase); <div class="file-row" data-search-name="@file.Name"><span class="file-name-cell"><span class="file-type-icon @(isVideo ? "file-video" : "file-image")" aria-hidden="true">@(isVideo ? "▶" : "▧")</span><span class="file-name">@file.Name</span></span><span class="file-meta">@(isVideo ? "Video" : "Imagen")</span><span class="file-meta">@(file.Size is long size ? FormatSize(size) : "—")</span><span class="file-action">@if (!string.IsNullOrWhiteSpace(file.WebViewLink)) { <a href="@file.WebViewLink" target="_blank" rel="noopener noreferrer" aria-label="Abrir @file.Name en Google Drive">Abrir ↗</a> } else { <span>—</span> }</span></div> }</div> }
 </section>

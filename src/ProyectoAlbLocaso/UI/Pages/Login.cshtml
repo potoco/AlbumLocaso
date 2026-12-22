@@ -10,31 +10,31 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#f5f7fb" />
-    <title>Iniciar sesión · ArchivosDrive</title>
+    <title>Iniciar sesión · AlbumKra</title>
     <link href="https://cdn.jsdelivr.net/npm/bootstrap@6.0.0-alpha.2/dist/css/bootstrap.min.css" rel="stylesheet" integrity="sha384-MKn5NWVBEuQXJE7TSKSgPUmMiSCmVTfCsR+VSSeQpHnoyJQZZFn/kBn+Ht5jZDPQ" crossorigin="anonymous" />
     <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
 </head>
 <body class="login-page">
     <main class="login-shell">
         <section class="login-story" aria-label="Presentación">
-            <div class="brand brand-light"><span class="brand-mark" aria-hidden="true">A</span><span>ArchivosDrive<span class="brand-dot">.</span></span></div>
+            <div class="brand brand-light"><span class="brand-mark" aria-hidden="true">A</span><span>AlbumKra<span class="brand-dot">.</span></span></div>
             <div class="login-story-copy">
-                <span class="eyebrow eyebrow-light">TU ESPACIO DIGITAL</span>
-                <h1>Todo lo que importa, en un solo lugar.</h1>
-                <p>Explora tus carpetas y archivos multimedia de Google Drive desde un espacio hecho para encontrar lo que buscas.</p>
+                <span class="eyebrow eyebrow-light">TUS RECUERDOS, A LO GRANDE</span>
+                <h1>Volvé a mirar tus fotos como en los álbumes de antes.</h1>
+                <p>AlbumKra es un espacio para disfrutar tus recuerdos en pantalla grande, desde el sillón y a tu ritmo.</p>
             </div>
             <div class="story-preview" aria-hidden="true">
                 <div class="preview-top"><span></span><span></span><span></span></div>
-                <div class="preview-row"><span class="preview-icon">▣</span><span><strong>Mis archivos</strong><small>Tu espacio, organizado</small></span><span class="preview-line"></span></div>
-                <div class="preview-row"><span class="preview-icon preview-icon-alt">▧</span><span><strong>Fotografías</strong><small>Momentos para volver a ver</small></span><span class="preview-line"></span></div>
-                <div class="preview-row"><span class="preview-icon preview-icon-warm">▶</span><span><strong>Videos</strong><small>Todo a un clic</small></span><span class="preview-line"></span></div>
+                <div class="preview-row"><span class="preview-icon">▣</span><span><strong>Álbumes</strong><small>Como los de antes</small></span><span class="preview-line"></span></div>
+                <div class="preview-row"><span class="preview-icon preview-icon-alt">▧</span><span><strong>Fotografías</strong><small>Recuerdos para compartir</small></span><span class="preview-line"></span></div>
+                <div class="preview-row"><span class="preview-icon preview-icon-warm">▶</span><span><strong>Pantalla grande</strong><small>Cada detalle cuenta</small></span><span class="preview-line"></span></div>
             </div>
-            <span class="story-foot">Simple. Seguro. A tu manera.</span>
+            <span class="story-foot">Esos momentos que merecen volver a verse.</span>
         </section>
         <section class="login-panel" aria-labelledby="login-title">
             <div class="login-card">
-                <span class="eyebrow">BIENVENIDO A ARCHIVOSDRIVE</span>
-                <h2 id="login-title">Tu espacio te espera.</h2>
+                <span class="eyebrow">BIENVENIDO A ALBUMKRA</span>
+                <h2 id="login-title">Tus recuerdos te esperan.</h2>
                 <p class="login-intro">Si ya tienes cuenta, ingresa tu correo. También puedes crear una nueva.</p>
                 @if (Model.ShowSignInError) { <div class="alert theme-danger login-alert" role="alert">No pudimos iniciar sesión. Comprueba tu cuenta e inténtalo de nuevo.</div> }
                 <form method="post" asp-page-handler="CheckEmail" class="email-check-form">
@@ -60,7 +60,7 @@
                 @await Html.PartialAsync("_LoginProviders", Model)
                 <p class="login-note">El proveedor verificará tu identidad antes de acceder a la cuenta.</p>
             </div>
-            <span class="login-panel-foot">© @DateTime.Now.Year ArchivosDrive · Tus archivos, a tu alcance.</span>
+            <span class="login-panel-foot">© @DateTime.Now.Year AlbumKra · Tus recuerdos, a lo grande.</span>
         </section>
     </main>
 </body>
