@@ -70,7 +70,9 @@ button{cursor:pointer}
 .header-overline{font-size:.66rem;font-weight:800;letter-spacing:.13em;color:#9aa7bc}
 .header-separator{color:#d9e0ed}
 .header-page{font-size:.82rem;font-weight:700}
-.header-user{font-size:.77rem;font-weight:700;max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-account{display:flex;flex-direction:column;align-items:flex-end;min-width:0;max-width:230px;line-height:1.35}
+.header-user{display:block;font-size:.77rem;font-weight:700;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.header-email{display:block;font-size:.7rem;color:#7a879d;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .user-avatar{display:grid;place-items:center;width:34px;height:34px;border-radius:50%;background:#e9edff;color:var(--blue);font-weight:800}
 .signout-button{border:0;background:transparent;color:#7a879d;font-size:.77rem;font-weight:700;padding:5px}
 .signout-button:hover{color:var(--blue)}
@@ -206,7 +208,9 @@ a:focus-visible,button:focus-visible,input:focus-visible{outline:3px solid #9bb2
 .login-panel{min-height:500px;padding-bottom:85px}
 }
 @media(max-width:600px){.app-header{padding:0 22px}
-.header-overline,.header-separator,.header-user{display:none}
+.header-left,.header-user{display:none}
+.header-right{margin-left:auto;gap:10px}
+.header-account{max-width:55vw}
 .content-area{padding:35px 20px 60px}
 .page-heading{align-items:start}
 .heading-decoration,.hero-visual{display:none}

@@ -5,13 +5,16 @@
         : null;
     var firstName = currentUser?.FirstName?.Trim();
     var lastName = currentUser?.LastName?.Trim();
-    var fullName = $"{firstName} {lastName}".Trim();
+    var accountEmail = currentUser?.Email?.Trim().ToLower();
+    var fullName = $"{firstName} {lastName}".Trim().ToUpper();
     var displayName = !string.IsNullOrWhiteSpace(fullName)
         ? fullName
-        : !string.IsNullOrWhiteSpace(currentUser?.Email) ? currentUser.Email : "Mi cuenta";
+        : "Mi cuenta";
     var avatarText = !string.IsNullOrWhiteSpace(firstName) && !string.IsNullOrWhiteSpace(lastName)
         ? $"{firstName[0]}{lastName[0]}".ToUpperInvariant()
-        : displayName[..1].ToUpperInvariant();
+        : !string.IsNullOrWhiteSpace(accountEmail)
+            ? accountEmail[..1].ToUpperInvariant()
+            : displayName[..1].ToUpperInvariant();
 }
 <!doctype html>
 <html lang="es">
@@ -39,7 +42,17 @@
         <div class="app-main">
             <header class="app-header">
                 <div class="header-left"><span class="header-overline">ESPACIO PERSONAL</span><span class="header-separator">/</span><span class="header-page">@ViewData["Title"]</span></div>
-                <div class="header-right"><span class="header-user" title="@displayName">@displayName</span><span class="user-avatar" aria-hidden="true">@avatarText</span><form method="post" asp-page="/Logout" asp-page-handler="Logout"><button type="submit" class="signout-button">Salir</button></form></div>
+                <div class="header-right">
+                    <div class="header-account">
+                        <span class="header-user" title="@displayName">@displayName</span>
+                        @if (!string.IsNullOrWhiteSpace(accountEmail))
+                        {
+                            <span class="header-email" title="@accountEmail">@accountEmail</span>
+                        }
+                    </div>
+                    <span class="user-avatar" aria-hidden="true">@avatarText</span>
+                    <form method="post" asp-page="/Logout" asp-page-handler="Logout"><button type="submit" class="signout-button">Salir</button></form>
+                </div>
             </header>
             <main id="main-content" class="content-area">@RenderBody()</main>
         </div>

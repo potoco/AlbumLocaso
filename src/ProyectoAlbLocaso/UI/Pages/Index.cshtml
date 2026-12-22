@@ -4,6 +4,10 @@
     ViewData["Title"] = "Inicio";
 }
 <div class="page-heading"><div><span class="eyebrow">TU ESPACIO, A TU RITMO</span><h1>Bienvenido a ArchivosDrive<span class="accent-dot">.</span></h1><p>Un lugar para explorar tus archivos, sin perderte en el camino.</p></div><span class="heading-decoration" aria-hidden="true">✦</span></div>
+@if (Request.Query["driveError"] == "1")
+{
+    <div class="alert alert-warning" role="alert">No se pudo conectar Google Drive con la cuenta de tu sesión. Vuelve a intentarlo con la misma cuenta de Google.</div>
+}
 <section class="hero-card" aria-labelledby="connect-title">
     <div class="hero-orb hero-orb-one"></div><div class="hero-orb hero-orb-two"></div>
     <div class="hero-content"><span class="hero-kicker">EMPIEZA AQUÍ</span><h2 id="connect-title">Tus archivos, más cerca que nunca.</h2><p>Conecta Google Drive para recorrer tus carpetas, fotografías y videos desde un mismo lugar.</p><form method="post" asp-page-handler="ConnectGoogle"><button class="primary-action" type="submit"><span class="google-g" aria-hidden="true">G</span> Conectar con Google <span aria-hidden="true">→</span></button></form></div>

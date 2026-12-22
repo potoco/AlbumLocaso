@@ -22,8 +22,7 @@ public class DriveModel : PageModel
     public IEnumerable<CloudFolder> Folders { get; set; }
         = Enumerable.Empty<CloudFolder>();
 
-    public async Task<IActionResult> OnGetAsync(
-        string? folderId, string? folderName)
+    public async Task<IActionResult> OnGetAsync(string? folderId, string? folderName)
     {
         CurrentFolderId = folderId;
         if (!string.IsNullOrWhiteSpace(folderName))

@@ -5,6 +5,9 @@ using FrontUI.Services.Cloud.Google;
 using FrontUI.Services.Cloud.Memory;
 using FrontUI.Services.Cloud.Security;
 using FrontUI.Services.Cloud.SqlServer;
+using Google.Apis.Auth.OAuth2;
+using Google.Apis.Drive.v3;
+using Google.Apis.Services;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.DataProtection;
@@ -75,7 +78,6 @@ builder.Services.AddAuthentication()
 
     // ========================================================
     // GOOGLE DRIVE - COOKIE TEMPORAL
-    // EXISTENTE: SIN MODIFICACIONES
     // ========================================================
 
     .AddCookie("GoogleDriveTemp", options =>
@@ -89,7 +91,7 @@ builder.Services.AddAuthentication()
 
     // ========================================================
     // GOOGLE DRIVE - OAUTH
-    // EXISTENTE: SIN MODIFICACIONES
+    // Solicita acceso y verifica que Drive pertenezca al usuario autenticado.
     // ========================================================
 
     .AddOAuth("GoogleDrive", options =>
@@ -121,6 +123,22 @@ builder.Services.AddAuthentication()
         options.Scope.Add(
             "https://www.googleapis.com/auth/drive.metadata.readonly");
 
+        options.Events.OnRedirectToAuthorizationEndpoint = context =>
+        {
+            if (context.Properties.Items.TryGetValue("ExpectedEmail", out var expectedEmail) &&
+                !string.IsNullOrWhiteSpace(expectedEmail))
+            {
+                context.Response.Redirect(QueryHelpers.AddQueryString(
+                    context.RedirectUri, "login_hint", expectedEmail));
+            }
+            else
+            {
+                context.Response.Redirect(context.RedirectUri);
+            }
+
+            return Task.CompletedTask;
+        };
+
         options.Events.OnCreatingTicket = async context =>
         {
             // 1. Recuperamos la sesión principal de nuestra aplicación
@@ -144,6 +162,33 @@ builder.Services.AddAuthentication()
                     "No se encontró el identificador del usuario.");
             }
 
+            var signedInEmail = authResult.Principal?.FindFirstValue(ClaimTypes.Email);
+            context.Properties.Items.TryGetValue("ExpectedEmail", out var expectedEmail);
+            if (string.IsNullOrWhiteSpace(signedInEmail) ||
+                !string.Equals(signedInEmail, expectedEmail, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "La sesión cambió durante la autorización de Google Drive.");
+            }
+
+            var accessToken = context.AccessToken
+                ?? throw new InvalidOperationException("Google no devolvió un token.");
+
+            using var drive = new DriveService(new BaseClientService.Initializer
+            {
+                HttpClientInitializer = GoogleCredential.FromAccessToken(accessToken),
+                ApplicationName = "FrontUI"
+            });
+            var aboutRequest = drive.About.Get();
+            aboutRequest.Fields = "user(emailAddress)";
+            var about = await aboutRequest.ExecuteAsync(context.HttpContext.RequestAborted);
+            if (!string.Equals(about.User?.EmailAddress, signedInEmail,
+                    StringComparison.OrdinalIgnoreCase))
+            {
+                throw new InvalidOperationException(
+                    "La cuenta de Google Drive no coincide con la sesión iniciada.");
+            }
+
             // 3. Recuperamos nuestro servicio
             var service = context.HttpContext.RequestServices
                 .GetRequiredService<GoogleOAuthService>();
@@ -151,9 +196,7 @@ builder.Services.AddAuthentication()
             // 4. Guardamos la conexión de Google Drive
             var connectionId = await service.AcceptAuthorizationAsync(
                 userId,
-                context.AccessToken
-                    ?? throw new InvalidOperationException(
-                        "Google no devolvió un token."),
+                accessToken,
                 context.ExpiresIn,
                 context.HttpContext.RequestAborted
             );
@@ -165,6 +208,13 @@ builder.Services.AddAuthentication()
                     connectionId.ToString()
                 )
             );
+        };
+
+        options.Events.OnRemoteFailure = context =>
+        {
+            context.Response.Redirect("/Index?driveError=1");
+            context.HandleResponse();
+            return Task.CompletedTask;
         };
 
 
