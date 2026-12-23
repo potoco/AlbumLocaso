@@ -69,10 +69,10 @@ public sealed class AlbumModel(AlbumCatalog catalog, AlbumTV tv, IWebHostEnviron
 
     public async Task<IActionResult> OnGetHojaAsync(string code, string? version, int numero)
     {
-        if (version?.Length != 64) return NotFound();
+        if (version?.Length != 64 || !version.All(Uri.IsHexDigit)) return NotFound();
         var record = await FindAlbumAsync(code);
         if (record == null) return NotFound();
-        var jpeg = await tv.ObtenerHoja(record.Code, version, numero, HttpContext.RequestAborted);
+        var jpeg = await tv.ObtenerHoja(record, version, numero, HttpContext.RequestAborted);
         if (jpeg == null) return NotFound();
         Response.Headers.CacheControl = "public, max-age=86400, immutable";
         return File(jpeg, "image/jpeg");

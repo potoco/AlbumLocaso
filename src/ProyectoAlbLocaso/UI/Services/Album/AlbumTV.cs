@@ -1,6 +1,8 @@
 using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
+using System.Text.Json;
+using System.Diagnostics;
 using Microsoft.Extensions.Caching.Memory;
 using Microsoft.Extensions.FileProviders;
 using SkiaSharp;
@@ -20,6 +22,11 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
     // Se conservan JPEG comprimidos, nunca los mapas de bits de los originales.
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 48 * 1024 * 1024 });
     private readonly SemaphoreSlim turno = new(1, 1);
+    private readonly string cacheRoot = Path.Combine(entorno.ContentRootPath, "AlbumPresentationCache");
+    private const long MaxDiskBytes = 2L * 1024 * 1024 * 1024;
+    private record FotoGuardada(string Nombre, double Ratio, SKEncodedOrigin Orientacion);
+    private record PresentacionGuardada(int Ancho, int Alto, int Omitidas, List<List<FotoGuardada>> Hojas);
+    private record MetadatosGuardados(List<FotoGuardada> Fotos, int Omitidas);
 
     public async Task<Album> Preparar(AlbumRecord registro, int proporcion, int anchoDisponible, int altoDisponible, CancellationToken ct)
     {
@@ -34,38 +41,93 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
             .OrderBy(f => f.Name, StringComparer.Create(CultureInfo.InvariantCulture,
                 CompareOptions.NumericOrdering | CompareOptions.IgnoreCase))
             .ThenBy(f => f.Name, StringComparer.Ordinal).ToArray();
-        var clave = $"tv6-{registro.Id}-{anchoDisponible}x{altoDisponible}-{(medidas ? 0 : proporcion)}" + string.Concat(archivos.Select(f =>
+        // Se comparte una hoja entre áreas próximas; el navegador ajusta la imagen al espacio real.
+        int anchoClase = medidas ? Math.Clamp((int)Math.Ceiling(anchoDisponible / 160d) * 160, 320, 1600) : 1600;
+        double aspectoClase = Math.Round(aspecto * 20, MidpointRounding.AwayFromZero) / 20;
+        var huella = $"tv7-{registro.Id}" + string.Concat(archivos.Select(f =>
             $"|{f.Name}:{f.Length}:{f.LastModified.UtcTicks}"));
-        string version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(clave)));
+        string fotosVersion = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(huella)));
+        string version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"tv8-{fotosVersion}-{anchoClase}-{aspectoClase.ToString(CultureInfo.InvariantCulture)}")));
+        var reloj = Stopwatch.StartNew();
         await turno.WaitAsync(ct);
         try
         {
             if (cache.TryGetValue(version, out Album? existente) && existente != null) return existente;
-            var fotos = new List<Foto>();
-            foreach (var archivo in archivos)
+            var carpeta = Path.Combine(cacheRoot, registro.Id.ToString("N"));
+            var porNombre = archivos.ToDictionary(f => f.Name, StringComparer.Ordinal);
+            var manifiesto = Path.Combine(carpeta, version + ".json");
+            var guardada = await LeerJson<PresentacionGuardada>(manifiesto, ct);
+            if (guardada != null && guardada.Hojas.All(h => h.All(f => porNombre.ContainsKey(f.Nombre))))
             {
-                ct.ThrowIfCancellationRequested();
-                using var stream = archivo.CreateReadStream();
-                using var codec = SKCodec.Create(stream);
-                if (codec == null || codec.Info.Height <= 0 || codec.Info.Width <= 0)
-                {
-                    log.LogWarning("Imagen ilegible: {Foto}", archivo.Name);
-                    continue;
-                }
-                double ratio = (double)codec.Info.Width / codec.Info.Height;
-                if ((int)codec.EncodedOrigin >= 5) ratio = 1 / ratio;
-                fotos.Add(new Foto(archivo, ratio, codec.EncodedOrigin));
+                var hojasGuardadas = guardada.Hojas.Select(h => h.Select(f => new Foto(porNombre[f.Nombre], f.Ratio, f.Orientacion)).ToList()).ToList();
+                var lista = new Album(registro.Code, version, guardada.Ancho, guardada.Alto, hojasGuardadas, guardada.Omitidas);
+                log.LogInformation("Presentación {Version}: manifiesto en {Ms} ms", version, reloj.ElapsedMilliseconds);
+                return GuardarEnMemoria(lista, archivos.Length);
             }
-            var hojas = Compaginar(fotos, aspecto);
+            var metadatos = await LeerJson<MetadatosGuardados>(Path.Combine(carpeta, fotosVersion + ".metadata.json"), ct);
+            if (metadatos == null || metadatos.Fotos.Any(f => !porNombre.ContainsKey(f.Nombre)))
+            {
+                var leidas = new List<FotoGuardada>();
+                foreach (var archivo in archivos)
+                {
+                    ct.ThrowIfCancellationRequested();
+                    using var stream = archivo.CreateReadStream();
+                    using var codec = SKCodec.Create(stream);
+                    if (codec == null || codec.Info.Height <= 0 || codec.Info.Width <= 0)
+                    {
+                        log.LogWarning("Imagen ilegible: {Foto}", archivo.Name);
+                        continue;
+                    }
+                    double ratio = (double)codec.Info.Width / codec.Info.Height;
+                    if ((int)codec.EncodedOrigin >= 5) ratio = 1 / ratio;
+                    leidas.Add(new FotoGuardada(archivo.Name, ratio, codec.EncodedOrigin));
+                }
+                metadatos = new MetadatosGuardados(leidas, archivos.Length - leidas.Count);
+                await EscribirJson(Path.Combine(carpeta, fotosVersion + ".metadata.json"), metadatos, ct);
+            }
+            long metadatosMs = reloj.ElapsedMilliseconds;
+            var fotos = metadatos.Fotos.Select(f => new Foto(porNombre[f.Nombre], f.Ratio, f.Orientacion)).ToList();
+            var hojas = Compaginar(fotos, aspectoClase);
             // Aproximadamente 96 MiB de píxeles para el álbum típico de 30 hojas.
-            int ancho = Math.Clamp((int)Math.Sqrt(96d * 1024 * 1024 / 4 * aspecto /
+            int ancho = Math.Clamp((int)Math.Sqrt(96d * 1024 * 1024 / 4 * aspectoClase /
                 Math.Max(1, hojas.Count)), 960, 1600);
-            if (medidas) ancho = Math.Min(ancho, Math.Max(320, anchoDisponible));
-            var album = new Album(registro.Code, version, ancho, (int)Math.Round(ancho / aspecto), hojas, archivos.Length - fotos.Count);
-            return cache.Set(version, album, new MemoryCacheEntryOptions()
-                .SetSize(1024 + archivos.Length * 1024L).SetSlidingExpiration(TimeSpan.FromHours(1)));
+            if (medidas) ancho = Math.Min(ancho, anchoClase);
+            var album = new Album(registro.Code, version, ancho, (int)Math.Round(ancho / aspectoClase), hojas, metadatos.Omitidas);
+            await EscribirJson(manifiesto, new PresentacionGuardada(album.Ancho, album.Alto, album.Omitidas,
+                hojas.Select(h => h.Select(f => new FotoGuardada(f.Archivo.Name, f.Ratio, f.Orientacion)).ToList()).ToList()), ct);
+            log.LogInformation("Presentación {Version}: metadatos {MetadatosMs} ms, composición y guardado {ComposicionMs} ms",
+                version, metadatosMs, reloj.ElapsedMilliseconds - metadatosMs);
+            return GuardarEnMemoria(album, archivos.Length);
         }
         finally { turno.Release(); }
+    }
+
+    private Album GuardarEnMemoria(Album album, int cantidad) => cache.Set(album.Version, album,
+        new MemoryCacheEntryOptions().SetSize(1024 + cantidad * 1024L).SetSlidingExpiration(TimeSpan.FromHours(1)));
+
+    private static async Task<T?> LeerJson<T>(string ruta, CancellationToken ct)
+    {
+        if (!File.Exists(ruta)) return default;
+        try
+        {
+            await using var stream = File.OpenRead(ruta);
+            return await JsonSerializer.DeserializeAsync<T>(stream, cancellationToken: ct);
+        }
+        catch (JsonException) { return default; }
+        catch (IOException) { return default; }
+    }
+
+    private static async Task EscribirJson<T>(string ruta, T valor, CancellationToken ct)
+    {
+        Directory.CreateDirectory(Path.GetDirectoryName(ruta)!);
+        var temporal = ruta + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        try
+        {
+            await using (var stream = File.Create(temporal))
+                await JsonSerializer.SerializeAsync(stream, valor, cancellationToken: ct);
+            File.Move(temporal, ruta, true);
+        }
+        finally { if (File.Exists(temporal)) File.Delete(temporal); }
     }
 
     // Mismo barrido que en PC: panorámicas solas y hasta cuatro fotos por grupo.
@@ -73,7 +135,8 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
     {
         var hojas = new List<List<Foto>>();
         double ideal = Math.Max(2.25, aspecto * 1.12);
-        double tolerancia = Math.Max(2.70, aspecto * 1.32);
+        // Dos fotos 3:2 deben caber juntas también en una pantalla 16:9.
+        double tolerancia = Math.Max(3.10, aspecto * 1.32);
         var usadas = new bool[fotos.Count];
         for (int i = 0; i < fotos.Count; i++)
         {
@@ -105,21 +168,73 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
         return hojas;
     }
 
-    public async Task<byte[]?> ObtenerHoja(string code, string version, int numero, CancellationToken ct)
+    public async Task<byte[]?> ObtenerHoja(AlbumRecord registro, string version, int numero, CancellationToken ct)
     {
-        if (!cache.TryGetValue(version, out Album? album) || album == null ||
-            album.Code != code ||
-            numero < 1 || numero > album.Hojas.Count) return null;
-        var clave = (version, numero);
+        if (version.Length != 64 || !version.All(Uri.IsHexDigit)) return null;
         await turno.WaitAsync(ct);
         try
         {
+            var carpeta = Path.Combine(cacheRoot, registro.Id.ToString("N"));
+            if (!cache.TryGetValue(version, out Album? album) || album == null)
+            {
+                var guardada = await LeerJson<PresentacionGuardada>(Path.Combine(carpeta, version + ".json"), ct);
+                if (guardada == null) return null;
+                var ruta = Path.GetRelativePath(entorno.WebRootPath,
+                    AlbumStoragePaths.ForAlbum(entorno, registro.UserId, registro.FolderName)).Replace('\\', '/');
+                var archivos = entorno.WebRootFileProvider.GetDirectoryContents(ruta)
+                    .Where(f => !f.IsDirectory).ToDictionary(f => f.Name, StringComparer.Ordinal);
+                if (guardada.Hojas.Any(h => h.Any(f => !archivos.ContainsKey(f.Nombre)))) return null;
+                var hojas = guardada.Hojas.Select(h => h.Select(f => new Foto(archivos[f.Nombre], f.Ratio, f.Orientacion)).ToList()).ToList();
+                album = GuardarEnMemoria(new Album(registro.Code, version, guardada.Ancho, guardada.Alto, hojas, guardada.Omitidas), archivos.Count);
+            }
+            if (album.Code != registro.Code || numero < 1 || numero > album.Hojas.Count) return null;
+            var clave = (version, numero);
             if (cache.TryGetValue(clave, out byte[]? jpeg)) return jpeg;
+            var archivoJpeg = Path.Combine(carpeta, version, $"{numero:D4}.jpg");
+            if (File.Exists(archivoJpeg))
+            {
+                jpeg = await File.ReadAllBytesAsync(archivoJpeg, ct);
+                File.SetLastWriteTimeUtc(archivoJpeg, DateTime.UtcNow);
+                return GuardarHojaEnMemoria(clave, jpeg);
+            }
+            var reloj = Stopwatch.StartNew();
             jpeg = Dibujar(album, album.Hojas[numero - 1]);
-            return cache.Set(clave, jpeg, new MemoryCacheEntryOptions()
-                .SetSize(jpeg.Length).SetSlidingExpiration(TimeSpan.FromMinutes(30)));
+            Directory.CreateDirectory(Path.GetDirectoryName(archivoJpeg)!);
+            var temporal = archivoJpeg + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
+            {
+                await File.WriteAllBytesAsync(temporal, jpeg, ct);
+                File.Move(temporal, archivoJpeg, true);
+            }
+            finally { if (File.Exists(temporal)) File.Delete(temporal); }
+            log.LogInformation("Hoja {Numero} de {Version}: generación {Ms} ms, {Bytes} bytes",
+                numero, version, reloj.ElapsedMilliseconds, jpeg.Length);
+            LimpiarDisco(archivoJpeg);
+            return GuardarHojaEnMemoria(clave, jpeg);
         }
         finally { turno.Release(); }
+    }
+
+    private byte[] GuardarHojaEnMemoria((string, int) clave, byte[] jpeg) => cache.Set(clave, jpeg,
+        new MemoryCacheEntryOptions().SetSize(jpeg.Length).SetSlidingExpiration(TimeSpan.FromMinutes(30)));
+
+    private void LimpiarDisco(string activo)
+    {
+        try
+        {
+            var hojas = new DirectoryInfo(cacheRoot).EnumerateFiles("*.jpg", SearchOption.AllDirectories)
+                .OrderBy(f => f.LastWriteTimeUtc).ToList();
+            long total = hojas.Sum(f => f.Length);
+            foreach (var hoja in hojas)
+            {
+                if (total <= MaxDiskBytes) break;
+                if (string.Equals(hoja.FullName, activo, StringComparison.OrdinalIgnoreCase)) continue;
+                total -= hoja.Length;
+                hoja.Delete();
+            }
+        }
+        catch (IOException error) { log.LogWarning(error, "No se pudo limpiar la caché de presentaciones"); }
+        catch (UnauthorizedAccessException error) { log.LogWarning(error, "No se pudo limpiar la caché de presentaciones"); }
     }
 
     private static byte[] Dibujar(Album album, List<Foto> fotos)

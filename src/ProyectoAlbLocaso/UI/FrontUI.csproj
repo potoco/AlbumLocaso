@@ -28,6 +28,7 @@
   <ItemGroup>
     <Folder Include="wwwroot\Album\" />
     <Content Update="wwwroot\Album\**\*" CopyToPublishDirectory="Never" />
+    <Content Remove="AlbumPresentationCache\**\*" />
     <Compile Remove="para-leer-ia\**\*.cs" />
     <Content Remove="para-leer-ia\**\*.cshtml" />
     <RazorGenerate Remove="para-leer-ia\**\*.cshtml" />
