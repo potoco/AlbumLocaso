@@ -224,7 +224,7 @@ public class GoogleDriveService : ICloudStorageService
             throw new InvalidOperationException("La carpeta seleccionada ya no está disponible.");
 
         var folderName = SafeName(folder.Name);
-        var albumRoot = Path.Combine(_environment.WebRootPath, "album");
+        var albumRoot = AlbumStoragePaths.ForUser(_environment, userId);
         var destination = Path.Combine(albumRoot, folderName);
         if (Directory.Exists(destination))
             throw new InvalidOperationException($"Ya existe un álbum llamado «{folderName}». No se importó para evitar reemplazar fotos.");

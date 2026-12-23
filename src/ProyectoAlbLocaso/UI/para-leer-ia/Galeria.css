@@ -1,0 +1,364 @@
+* {
+    box-sizing: border-box;
+    margin: 0;
+    padding: 0;
+    user-select: none;
+}
+
+html, body {
+    width: 100vw;
+    height: 100vh;
+    overflow: hidden;
+    background: #402614;
+    font-family: 'Georgia', 'Times New Roman', serif;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: #3b2a1e;
+}
+
+/* El fondo del álbum ocupa toda la pantalla y coincide con el de AlbumTV. */
+.album-cover {
+    width: 100%;
+    height: 100%;
+    position: relative;
+    perspective: 2000px;
+}
+
+.page {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    padding: 6px;
+    transform-origin: left center;
+    transition: transform 0.6s cubic-bezier(0.25, 0.8, 0.25, 1), opacity 0.35s ease;
+}
+
+    .page.flip-next {
+        transform: rotateY(-22deg) scale(0.97);
+        opacity: 0.2;
+    }
+
+    .page.flip-prev {
+        transform: rotateY(22deg) scale(0.97);
+        opacity: 0.2;
+    }
+
+/* Escenario central */
+.album-stage {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+}
+
+/* En TV solo gira la hoja superior. El pie permanece fijo. */
+.tv-book {
+    flex: 1;
+    min-height: 0;
+    position: relative;
+    perspective: 250vw;
+    perspective-origin: left center;
+}
+
+.tv-sheet {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    margin: auto;
+    width: var(--ancho-hoja);
+    height: var(--alto-hoja);
+    visibility: hidden;
+}
+
+.tv-sheet.tv-wide {
+    border-radius: 1vw;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+}
+
+.tv-sheet.current {
+    visibility: visible;
+}
+
+.tv-loading {
+    position: relative;
+    z-index: 2;
+    background: #402614;
+    border-radius: 12px;
+    padding: 18px;
+    width: 80%;
+    max-width: 620px;
+    color: #fff4df;
+    font-size: 1.25rem;
+    text-align: center;
+}
+
+.tv-loading strong {
+    font-size: 1.9rem;
+}
+
+.tv-loading progress {
+    display: block;
+    width: 100%;
+    height: 16px;
+    margin: 24px auto 16px;
+    accent-color: #e4b477;
+}
+
+.tv-loading progress[hidden] {
+    display: none;
+}
+
+.tv-loading button {
+    display: block;
+    margin: 20px auto;
+    padding: 10px 20px;
+    font: inherit;
+    color: #fff8e8;
+    background: #54361f;
+    border-radius: 8px;
+    cursor: pointer;
+}
+
+.tv-book .turning {
+    z-index: 1;
+    transform-origin: left center;
+    backface-visibility: hidden;
+    animation: turn-sheet 800ms cubic-bezier(0.645, 0.045, 0.355, 1) both;
+}
+
+.tv-book .returning {
+    animation-direction: reverse;
+}
+
+@keyframes turn-sheet {
+    from { transform: rotateY(0deg); }
+    to { transform: rotateY(-90deg); }
+}
+
+/* Tarjeta de fotografía impresa */
+.photo-card {
+    background: #faf6ee;
+    padding: 8px;
+    border-radius: 15px;
+    box-shadow: 0 10px 25px rgba(0, 0, 0, 0.35);
+    border: 1px solid #d5c7ad;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    position: relative;
+    flex-shrink: 0;
+}
+
+.album-stage.stage-group .photo-card {
+    margin: 0 12px;
+}
+
+    .album-stage.stage-group .photo-card:nth-child(odd) {
+        transform: rotate(-0.65deg);
+    }
+
+    .album-stage.stage-group .photo-card:nth-child(even) {
+        transform: rotate(0.6deg);
+    }
+
+.img-box {
+    border-radius: 6px;
+    position: relative;
+    overflow: hidden;
+    background: #1a120c;
+}
+
+    .img-box img {
+        display: block;
+        width: 100%;
+        height: 100%;
+        image-orientation: from-image;
+        filter: sepia(14%) contrast(104%);
+    }
+
+/* Esquineros negros clavados en las 4 puntas de cada foto */
+.corner {
+    position: absolute;
+    width: 22px;
+    height: 22px;
+    border-color: #1f1712;
+    border-style: solid;
+    z-index: 3;
+    pointer-events: none;
+}
+
+.tl {
+    top: 5px;
+    left: 5px;
+    border-width: 4px 0 0 4px;
+}
+
+.tr {
+    top: 5px;
+    right: 5px;
+    border-width: 4px 4px 0 0;
+}
+
+.bl {
+    bottom: 5px;
+    left: 5px;
+    border-width: 0 0 4px 4px;
+}
+
+.br {
+    bottom: 5px;
+    right: 5px;
+    border-width: 0 4px 4px 0;
+}
+
+/* =========================================================
+           MODO PANORÁMICO / 16:9 (Único caso donde se usa cover)
+           ========================================================= */
+.stage-wide .photo-card {
+    width: 100%;
+    height: 100%;
+}
+
+.stage-wide .img-box {
+    width: 100%;
+    height: 100%;
+}
+
+    .stage-wide .img-box img {
+        object-fit: cover;
+        object-position: center 25%;
+    }
+
+/* Barra inferior */
+.footer-bar {
+    flex-shrink: 0;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 16px;
+    font-size: 1.05rem;
+    color: #fff4df;
+    padding: 0 6px;
+    margin-top: 6px;
+}
+
+.footer-controls {
+    min-width: 0;
+}
+
+.page-navigation {
+    display: flex;
+    align-items: center;
+    flex-shrink: 0;
+    white-space: nowrap;
+}
+
+#page-counter {
+    min-width: 8em;
+    margin: 0 8px;
+    text-align: center;
+}
+
+.page-arrow {
+    width: 56px;
+    height: 48px;
+    border: 2px solid #6e5239;
+    border-radius: 10px;
+    background: #f5ebd6;
+    color: #54361f;
+    cursor: pointer;
+}
+
+.page-arrow svg {
+    display: block;
+    margin: auto;
+    pointer-events: none;
+}
+
+.page-arrow:enabled:hover,
+.page-arrow:focus {
+    background: #54361f;
+    color: #fff8e8;
+    outline: 2px solid #ffe1a5;
+    outline-offset: 2px;
+}
+
+.page-arrow:disabled {
+    cursor: default;
+    opacity: 0.45;
+}
+
+@media (max-width: 640px) {
+    .footer-bar {
+        flex-direction: column;
+        gap: 6px;
+        font-size: 0.9rem;
+    }
+
+    .page-arrow {
+        width: 44px;
+        height: 44px;
+    }
+}
+
+.fullscreen-button {
+    -webkit-appearance: none;
+    appearance: none;
+    display: inline;
+    border: 0;
+    border-radius: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    line-height: inherit;
+    cursor: pointer;
+    margin: 0;
+    padding: 0;
+    box-shadow: none;
+    text-decoration: none;
+}
+
+    .fullscreen-button:hover {
+        text-decoration: underline;
+    }
+
+    .fullscreen-button:focus-visible {
+        outline: 1px dotted currentColor;
+        outline-offset: 2px;
+    }
+
+/* Cartel flotante (HUD) */
+.hud {
+    position: fixed;
+    top: 24px;
+    right: 32px;
+    background: rgba(20, 12, 7, 0.88);
+    color: #f5ebd6;
+    padding: 10px 20px;
+    border-radius: 8px;
+    border: 1px solid #8c6239;
+    font-size: 1.3rem;
+    opacity: 0;
+    transition: opacity 0.25s ease;
+    pointer-events: none;
+    z-index: 20;
+}
+
+    .hud.visible {
+        opacity: 1;
+    }
+
+.status-msg {
+    font-size: 1.65rem;
+    font-style: italic;
+    color: #fff4df;
+}

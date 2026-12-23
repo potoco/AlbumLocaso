@@ -15,7 +15,7 @@
         <div class="album-grid">
             @foreach (var album in Model.ImportedAlbums)
             {
-                <div class="album-card"><span class="album-card-icon" aria-hidden="true">▧</span><span class="album-card-name">@album</span><span class="album-card-caption">Carpeta importada</span></div>
+                <a class="album-card" asp-page="/Album" asp-route-code="@album.Code" aria-label="Abrir álbum @album.FolderName, código @album.Code"><span class="album-card-icon" aria-hidden="true">▧</span><span class="album-card-name">@album.FolderName</span><span class="album-card-caption">Código para TV: <strong>@album.Code</strong></span></a>
             }
         </div>
     </section>

@@ -21,10 +21,15 @@
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
+    <PackageReference Include="SkiaSharp" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
     <Folder Include="wwwroot\Album\" />
+    <Compile Remove="para-leer-ia\**\*.cs" />
+    <Content Remove="para-leer-ia\**\*.cshtml" />
+    <RazorGenerate Remove="para-leer-ia\**\*.cshtml" />
   </ItemGroup>
 
 </Project>

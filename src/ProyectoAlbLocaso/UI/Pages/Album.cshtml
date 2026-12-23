@@ -1,0 +1,52 @@
+@page "/Album/{code}"
+@model FrontUI.Pages.AlbumModel
+@{
+    Layout = null;
+}
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>@Model.AlbumName · AlbumKra</title>
+    <link rel="stylesheet" href="~/css/album.css" asp-append-version="true">
+</head>
+<body data-fotos-endpoint="@Url.Page("/Album", "Fotos", new { code = Model.Code })"
+      data-album-endpoint="@Url.Page("/Album", "Album", new { code = Model.Code })">
+
+    <div class="hud" id="hud"></div>
+
+    <div class="album-cover">
+        <div class="page" id="page">
+            <div class="album-stage" id="stage">
+                <div class="status-msg">Barriendo carpeta y compaginando el álbum...</div>
+            </div>
+            <div class="footer-bar">
+                <span class="footer-controls">
+                    ◀ / ▶ o CH±: Pasar hoja &nbsp;|&nbsp; Números: Ir a página &nbsp;|&nbsp; Botón Verde: Auto
+                    &nbsp;|&nbsp;
+                    <button type="button" id="fullscreen-button" class="fullscreen-button" title="Pantalla completa (Botón Azul o F)">
+                        🔵 Botón Azul: Pantalla completa
+                    </button>
+                </span>
+                <nav class="page-navigation" aria-label="Páginas del álbum">
+                    <button type="button" id="previous-page" class="page-arrow" aria-label="Página anterior" disabled>
+                        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+                            <path fill="currentColor" d="M17 2 L5 14 L17 26 L21 22 L13 14 L21 6 Z"/>
+                        </svg>
+                    </button>
+                    <span id="page-counter" aria-live="polite">Página 0 de 0</span>
+                    <button type="button" id="next-page" class="page-arrow" aria-label="Página siguiente" disabled>
+                        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" focusable="false">
+                            <path fill="currentColor" d="M11 2 L23 14 L11 26 L7 22 L15 14 L7 6 Z"/>
+                        </svg>
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </div>
+    <script src="~/js/album.js" asp-append-version="true"></script>
+
+</body>
+</html>

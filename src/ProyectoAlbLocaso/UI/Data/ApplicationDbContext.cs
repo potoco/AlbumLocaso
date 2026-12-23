@@ -2,6 +2,7 @@
 
 using FrontUI.Models.Cloud;
 using FrontUI.Models.Identity;
+using FrontUI.Models;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 
@@ -13,6 +14,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
     }
 
     public DbSet<CloudConnection> CloudConnections => Set<CloudConnection>();
+    public DbSet<AlbumRecord> Albums => Set<AlbumRecord>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
@@ -62,6 +64,22 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
                 x.UserId,
                 x.Provider
             });
+        });
+
+        modelBuilder.Entity<AlbumRecord>(entity =>
+        {
+            entity.ToTable("Albums");
+            entity.HasKey(x => x.Id);
+            entity.Property(x => x.Code).HasMaxLength(7).IsRequired();
+            entity.Property(x => x.UserId).HasMaxLength(450).IsRequired();
+            entity.Property(x => x.FolderName).HasMaxLength(255).IsRequired();
+            entity.Property(x => x.CreatedAt).IsRequired();
+            entity.HasIndex(x => x.Code).IsUnique();
+            entity.HasIndex(x => new { x.UserId, x.FolderName }).IsUnique();
+            entity.HasOne<ApplicationUser>()
+                .WithMany()
+                .HasForeignKey(x => x.UserId)
+                .OnDelete(DeleteBehavior.Restrict);
         });
     }
 }

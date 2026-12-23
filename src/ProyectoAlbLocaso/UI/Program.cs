@@ -5,6 +5,8 @@ using FrontUI.Services.Cloud.Google;
 using FrontUI.Services.Cloud.Memory;
 using FrontUI.Services.Cloud.Security;
 using FrontUI.Services.Cloud.SqlServer;
+using FrontUI.Services;
+using FrontUI.Services.Album;
 using Google.Apis.Auth.OAuth2;
 using Google.Apis.Drive.v3;
 using Google.Apis.Services;
@@ -68,6 +70,8 @@ builder.Services.AddScoped<
 builder.Services.AddScoped<
     ICloudStorageService,
     GoogleDriveService>();
+builder.Services.AddScoped<AlbumCatalog>();
+builder.Services.AddSingleton<AlbumTV>();
 
 
 // ============================================================
@@ -281,6 +285,7 @@ builder.Services.AddRazorPages(options =>
     options.Conventions.AuthorizeFolder("/");
     options.Conventions.AllowAnonymousToPage("/Login");
     options.Conventions.AllowAnonymousToPage("/EnConstruccion");
+    options.Conventions.AllowAnonymousToPage("/Album");
 });
 builder.Services.ConfigureApplicationCookie(options =>
 {

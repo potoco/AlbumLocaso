@@ -3,6 +3,9 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using System.Security.Claims;
+using FrontUI.Services.Cloud;
+using FrontUI.Services;
+using FrontUI.Models;
 
 namespace FrontUI.Pages;
 
@@ -11,26 +14,34 @@ namespace FrontUI.Pages;
 public class IndexModel : PageModel
 {
     private readonly IWebHostEnvironment _environment;
+    private readonly AlbumCatalog _catalog;
 
-    public IndexModel(IWebHostEnvironment environment)
+    public IndexModel(IWebHostEnvironment environment, AlbumCatalog catalog)
     {
         _environment = environment;
+        _catalog = catalog;
     }
 
-    public IReadOnlyList<string> ImportedAlbums { get; private set; } = [];
+    public IReadOnlyList<AlbumRecord> ImportedAlbums { get; private set; } = [];
 
-    public void OnGet()
+    public async Task OnGetAsync()
     {
-        var albumRoot = Path.Combine(_environment.WebRootPath, "album");
+        var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
+        var albumRoot = AlbumStoragePaths.ForUser(_environment, userId);
         if (!Directory.Exists(albumRoot))
             return;
 
-        ImportedAlbums = Directory.EnumerateDirectories(albumRoot)
+        var folderNames = Directory.EnumerateDirectories(albumRoot)
             .Select(Path.GetFileName)
             .Where(name => !string.IsNullOrWhiteSpace(name) && !name.StartsWith(".import-", StringComparison.Ordinal))
             .Select(name => name!)
             .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
             .ToArray();
+
+        var albums = new List<AlbumRecord>(folderNames.Length);
+        foreach (var folderName in folderNames)
+            albums.Add(await _catalog.EnsureAsync(userId!, folderName, HttpContext.RequestAborted));
+        ImportedAlbums = albums;
     }
     public IActionResult OnPostConnectGoogle()
     {
