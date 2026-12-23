@@ -30,6 +30,7 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
 
     public async Task<Album> Preparar(AlbumRecord registro, int proporcion, int anchoDisponible, int altoDisponible, CancellationToken ct, Action<int>? progreso = null)
     {
+        var total = Stopwatch.StartNew();
         int ultimoProgreso = -1;
         void Informar(int valor)
         {
@@ -57,10 +58,14 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
         string version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"tv9-{fotosVersion}-{anchoClase}-{aspectoClase.ToString(CultureInfo.InvariantCulture)}")));
         var reloj = Stopwatch.StartNew();
         await turno.WaitAsync(ct);
+        var esperaMs = reloj.ElapsedMilliseconds;
+        if (esperaMs >= 200)
+            log.LogWarning("Espera para preparar álbum {AlbumId}: {ElapsedMs} ms", registro.Id, esperaMs);
         try
         {
             if (cache.TryGetValue(version, out Album? existente) && existente != null)
             {
+                log.LogTrace("Presentación {Version}: caché en memoria, {ElapsedMs} ms", version, total.ElapsedMilliseconds);
                 Informar(88);
                 return existente;
             }
@@ -72,7 +77,7 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
             {
                 var hojasGuardadas = guardada.Hojas.Select(h => h.Select(f => new Foto(porNombre[f.Nombre], f.Ratio, f.Orientacion)).ToList()).ToList();
                 var lista = new Album(registro.Code, version, guardada.Ancho, guardada.Alto, hojasGuardadas, guardada.Omitidas);
-                log.LogInformation("Presentación {Version}: manifiesto en {Ms} ms", version, reloj.ElapsedMilliseconds);
+                log.LogInformation("Presentación {Version}: manifiesto en {Ms} ms, total {TotalMs} ms", version, reloj.ElapsedMilliseconds - esperaMs, total.ElapsedMilliseconds);
                 Informar(88);
                 return GuardarEnMemoria(lista, archivos.Length);
             }
@@ -91,10 +96,12 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
                         metadatos = metadatos with { Omitidas = archivos.Length - metadatos.Fotos.Count };
                     }
                 }
-                catch (JsonException) { }
+                catch (JsonException error) { log.LogWarning(error, "Metadatos JSON inválidos para álbum {AlbumId}", registro.Id); }
             }
             if (metadatos == null)
                 throw new InvalidOperationException("Faltan los metadatos del álbum en la base de datos.");
+            if (metadatos.Omitidas > 0)
+                log.LogWarning("Álbum {AlbumId}: {Count} fotos omitidas por dimensiones inválidas", registro.Id, metadatos.Omitidas);
             Informar(88);
             long metadatosMs = reloj.ElapsedMilliseconds;
             var fotos = metadatos.Fotos.Select(f => new Foto(porNombre[f.Nombre], f.Ratio, f.Orientacion)).ToList();
@@ -104,9 +111,15 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
             var album = new Album(registro.Code, version, ancho, (int)Math.Round(ancho / aspectoClase), hojas, metadatos.Omitidas);
             await EscribirJson(manifiesto, new PresentacionGuardada(album.Ancho, album.Alto, album.Omitidas,
                 hojas.Select(h => h.Select(f => new FotoGuardada(f.Archivo.Name, f.Ratio, f.Orientacion)).ToList()).ToList()), ct);
-            log.LogInformation("Presentación {Version}: metadatos {MetadatosMs} ms, composición y guardado {ComposicionMs} ms",
-                version, metadatosMs, reloj.ElapsedMilliseconds - metadatosMs);
+            log.LogInformation("Presentación {Version}: {Photos} fotos, {Sheets} hojas; metadatos {MetadatosMs} ms, composición y guardado {ComposicionMs} ms, total {TotalMs} ms",
+                version, fotos.Count, hojas.Count, metadatosMs - esperaMs, reloj.ElapsedMilliseconds - metadatosMs, total.ElapsedMilliseconds);
             return GuardarEnMemoria(album, archivos.Length);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            log.LogError(error, "Error preparando álbum {AlbumId} tras {ElapsedMs} ms", registro.Id, total.ElapsedMilliseconds);
+            throw;
         }
         finally { turno.Release(); }
     }
@@ -114,7 +127,7 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
     private Album GuardarEnMemoria(Album album, int cantidad) => cache.Set(album.Version, album,
         new MemoryCacheEntryOptions().SetSize(1024 + cantidad * 1024L).SetSlidingExpiration(TimeSpan.FromHours(1)));
 
-    private static async Task<T?> LeerJson<T>(string ruta, CancellationToken ct)
+    private async Task<T?> LeerJson<T>(string ruta, CancellationToken ct)
     {
         if (!File.Exists(ruta)) return default;
         try
@@ -122,8 +135,16 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
             await using var stream = File.OpenRead(ruta);
             return await JsonSerializer.DeserializeAsync<T>(stream, cancellationToken: ct);
         }
-        catch (JsonException) { return default; }
-        catch (IOException) { return default; }
+        catch (JsonException error)
+        {
+            log.LogWarning(error, "Manifiesto inválido {File}", Path.GetFileName(ruta));
+            return default;
+        }
+        catch (IOException error)
+        {
+            log.LogWarning(error, "No se pudo leer el manifiesto {File}", Path.GetFileName(ruta));
+            return default;
+        }
     }
 
     private static async Task EscribirJson<T>(string ruta, T valor, CancellationToken ct)
@@ -180,7 +201,11 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
     public async Task<byte[]?> ObtenerHoja(AlbumRecord registro, string version, int numero, CancellationToken ct)
     {
         if (version.Length != 64 || !version.All(Uri.IsHexDigit)) return null;
+        var total = Stopwatch.StartNew();
         await turno.WaitAsync(ct);
+        var esperaMs = total.ElapsedMilliseconds;
+        if (esperaMs >= 200)
+            log.LogWarning("Espera para hoja {Numero} de {Version}: {ElapsedMs} ms", numero, version, esperaMs);
         try
         {
             var carpeta = Path.Combine(cacheRoot, registro.Id.ToString("N"));
@@ -196,12 +221,17 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
             }
             if (album.Code != registro.Code || numero < 1 || numero > album.Hojas.Count) return null;
             var clave = (version, numero);
-            if (cache.TryGetValue(clave, out byte[]? jpeg)) return jpeg;
+            if (cache.TryGetValue(clave, out byte[]? jpeg))
+            {
+                log.LogTrace("Hoja {Numero} de {Version}: caché en memoria, {ElapsedMs} ms", numero, version, total.ElapsedMilliseconds);
+                return jpeg;
+            }
             var archivoJpeg = Path.Combine(carpeta, version, $"{numero:D4}.jpg");
             if (File.Exists(archivoJpeg))
             {
                 jpeg = await File.ReadAllBytesAsync(archivoJpeg, ct);
                 File.SetLastWriteTimeUtc(archivoJpeg, DateTime.UtcNow);
+                log.LogTrace("Hoja {Numero} de {Version}: caché en disco, {ElapsedMs} ms", numero, version, total.ElapsedMilliseconds);
                 return GuardarHojaEnMemoria(clave, jpeg);
             }
             var reloj = Stopwatch.StartNew();
@@ -214,10 +244,16 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
                 File.Move(temporal, archivoJpeg, true);
             }
             finally { if (File.Exists(temporal)) File.Delete(temporal); }
-            log.LogInformation("Hoja {Numero} de {Version}: generación {Ms} ms, {Bytes} bytes",
-                numero, version, reloj.ElapsedMilliseconds, jpeg.Length);
+            log.LogInformation("Hoja {Numero} de {Version}: generación {Ms} ms, total {TotalMs} ms, {Bytes} bytes",
+                numero, version, reloj.ElapsedMilliseconds, total.ElapsedMilliseconds, jpeg.Length);
             LimpiarDisco(archivoJpeg);
             return GuardarHojaEnMemoria(clave, jpeg);
+        }
+        catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+        catch (Exception error)
+        {
+            log.LogError(error, "Error generando hoja {Numero} de {Version} tras {ElapsedMs} ms", numero, version, total.ElapsedMilliseconds);
+            throw;
         }
         finally { turno.Release(); }
     }
@@ -244,7 +280,7 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
         catch (UnauthorizedAccessException error) { log.LogWarning(error, "No se pudo limpiar la caché de presentaciones"); }
     }
 
-    private static byte[] Dibujar(Album album, List<Foto> fotos)
+    private byte[] Dibujar(Album album, List<Foto> fotos)
     {
         int w = album.Ancho, h = album.Alto;
         using var imagen = new SKBitmap(w, h);
@@ -294,8 +330,9 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
         return datos.ToArray();
     }
 
-    private static void DibujarFoto(SKCanvas lienzo, Foto foto, float ancho, float alto)
+    private void DibujarFoto(SKCanvas lienzo, Foto foto, float ancho, float alto)
     {
+        var reloj = Stopwatch.StartNew();
         using var stream = foto.Archivo.CreateReadStream();
         using var codec = SKCodec.Create(stream) ?? throw new InvalidDataException(foto.Archivo.Name);
         bool rotada = (int)foto.Orientacion >= 5;
@@ -324,6 +361,10 @@ public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : I
         using var original = SKImage.FromBitmap(bitmap);
         lienzo.DrawImage(original, -bitmap.Width / 2f, -bitmap.Height / 2f, new SKSamplingOptions(SKFilterMode.Linear));
         lienzo.Restore();
+        if (reloj.ElapsedMilliseconds >= 200)
+            log.LogWarning("Decodificación y dibujo lentos de {File}: {ElapsedMs} ms", foto.Archivo.Name, reloj.ElapsedMilliseconds);
+        else
+            log.LogTrace("Decodificación y dibujo de {File}: {ElapsedMs} ms", foto.Archivo.Name, reloj.ElapsedMilliseconds);
     }
 
     public void Dispose()

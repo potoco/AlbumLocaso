@@ -252,6 +252,7 @@ public class GoogleDriveService : ICloudStorageService
         if (images.Count == 0)
             throw new InvalidOperationException("La carpeta no contiene archivos JPG o PNG en su nivel principal.");
         var listadoMs = reloj.ElapsedMilliseconds;
+        _logger.LogInformation("Importación de {Folder}: {Count} fotos encontradas en {ListMs} ms", folderName, images.Count, listadoMs);
 
         Directory.CreateDirectory(albumRoot);
         var staging = Path.Combine(albumRoot, $".import-{Guid.NewGuid():N}");
@@ -261,27 +262,54 @@ public class GoogleDriveService : ICloudStorageService
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             var jobs = images.Select(image => (Image: image, Name: UniqueName(SafeName(image.Name), usedNames))).ToArray();
             var metadata = new AlbumPhotoMetadata?[jobs.Length];
+            long descargaTotalMs = 0;
+            long dimensionesTotalMs = 0;
             await Parallel.ForEachAsync(Enumerable.Range(0, jobs.Length),
                 new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
                 async (index, ct) =>
             {
                 var (image, imageName) = jobs[index];
                 var imagePath = Path.Combine(staging, imageName);
-                await using (var stream = new FileStream(imagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                var archivoReloj = Stopwatch.StartNew();
+                try
                 {
-                    var download = await driveService.Files.Get(image.Id).DownloadAsync(stream, ct);
-                    if (download.Status != DownloadStatus.Completed)
-                        throw new IOException($"No se pudo descargar {image.Name}.", download.Exception);
+                    await using (var stream = new FileStream(imagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+                    {
+                        var download = await driveService.Files.Get(image.Id).DownloadAsync(stream, ct);
+                        if (download.Status != DownloadStatus.Completed)
+                            throw new IOException($"No se pudo descargar {image.Name}.", download.Exception);
+                    }
+                    var descargaMs = archivoReloj.ElapsedMilliseconds;
+                    Interlocked.Add(ref descargaTotalMs, descargaMs);
+                    var bytes = new FileInfo(imagePath).Length;
+                    if (descargaMs >= 1000)
+                        _logger.LogWarning("Descarga lenta {File} en {Folder}: {ElapsedMs} ms, {Bytes} bytes", imageName, folderName, descargaMs, bytes);
+                    else
+                        _logger.LogTrace("Descarga {File} en {Folder}: {ElapsedMs} ms, {Bytes} bytes", imageName, folderName, descargaMs, bytes);
+
+                    var dimensionesReloj = Stopwatch.StartNew();
+                    if (!HasImageSignature(imagePath, image.MimeType))
+                        throw new InvalidOperationException($"«{image.Name}» no contiene una imagen JPG o PNG válida.");
+                    metadata[index] = AlbumMetadataReader.Read(imagePath)
+                        ?? throw new InvalidOperationException($"«{image.Name}» no tiene dimensiones válidas.");
+                    var dimensionesMs = dimensionesReloj.ElapsedMilliseconds;
+                    Interlocked.Add(ref dimensionesTotalMs, dimensionesMs);
+                    if (dimensionesMs >= 200)
+                        _logger.LogWarning("Lectura lenta de dimensiones {File} en {Folder}: {ElapsedMs} ms, {Width}x{Height}", imageName, folderName, dimensionesMs, metadata[index]!.Width, metadata[index]!.Height);
+                    else
+                        _logger.LogTrace("Dimensiones {File} en {Folder}: {ElapsedMs} ms, {Width}x{Height}", imageName, folderName, dimensionesMs, metadata[index]!.Width, metadata[index]!.Height);
                 }
-                if (!HasImageSignature(imagePath, image.MimeType))
-                    throw new InvalidOperationException($"«{image.Name}» no contiene una imagen JPG o PNG válida.");
-                metadata[index] = AlbumMetadataReader.Read(imagePath)
-                    ?? throw new InvalidOperationException($"«{image.Name}» no tiene dimensiones válidas.");
+                catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+                catch (Exception error)
+                {
+                    _logger.LogError(error, "Error importando {File} en {Folder} tras {ElapsedMs} ms", imageName, folderName, archivoReloj.ElapsedMilliseconds);
+                    throw;
+                }
             });
 
             Directory.Move(staging, destination);
-            _logger.LogInformation("Importación {Folder}: {Count} fotos; listado {ListMs} ms, descargas y metadatos {DownloadMs} ms",
-                folderName, images.Count, listadoMs, reloj.ElapsedMilliseconds - listadoMs);
+            _logger.LogInformation("Importación {Folder}: {Count} fotos; listado {ListMs} ms, fase paralela {ParallelMs} ms, suma descargas {DownloadMs} ms, suma dimensiones {DimensionsMs} ms, total {TotalMs} ms",
+                folderName, images.Count, listadoMs, reloj.ElapsedMilliseconds - listadoMs, descargaTotalMs, dimensionesTotalMs, reloj.ElapsedMilliseconds);
             return new AlbumImportResult(folderName, images.Count, JsonSerializer.Serialize(metadata));
         }
         finally

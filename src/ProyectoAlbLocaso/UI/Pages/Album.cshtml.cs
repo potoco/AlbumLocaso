@@ -49,13 +49,13 @@ public sealed class AlbumModel(AlbumCatalog catalog, AlbumTV tv, AlbumStoragePat
         });
     }
 
-    public async Task OnGetAlbumProgresoAsync(string code, int proporcion, int ancho, int alto)
+    public async Task<IActionResult> OnGetAlbumProgresoAsync(string code, int proporcion, int ancho, int alto)
     {
         var record = await FindAlbumAsync(code);
         if (record == null)
         {
             Response.StatusCode = StatusCodes.Status404NotFound;
-            return;
+            return new EmptyResult();
         }
         await catalog.EnsureMetadataAsync(record, HttpContext.RequestAborted);
 
@@ -104,6 +104,7 @@ public sealed class AlbumModel(AlbumCatalog catalog, AlbumTV tv, AlbumStoragePat
             await Response.Body.FlushAsync(ct);
         }
         await preparacion;
+        return new EmptyResult();
     }
 
     public async Task<IActionResult> OnGetHojaAsync(string code, string? version, int numero)

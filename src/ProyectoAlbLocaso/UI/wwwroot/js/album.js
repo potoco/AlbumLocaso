@@ -532,5 +532,4 @@
             }
         });
 
-    introButtonEl.disabled = false;
-    introActionEl.textContent = 'Toca para comenzar';
+    iniciarTV();

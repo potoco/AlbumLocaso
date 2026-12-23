@@ -6,10 +6,11 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using FrontUI.Services.Cloud;
 using System.Text.Json;
+using System.Diagnostics;
 
 namespace FrontUI.Services;
 
-public sealed class AlbumCatalog(ApplicationDbContext db, AlbumStoragePaths storage)
+public sealed class AlbumCatalog(ApplicationDbContext db, AlbumStoragePaths storage, ILogger<AlbumCatalog> log)
 {
     public async Task<AlbumRecord> EnsureAsync(string userId, string folderName, CancellationToken ct = default, string? photoMetadataJson = null)
     {
@@ -56,6 +57,7 @@ public sealed class AlbumCatalog(ApplicationDbContext db, AlbumStoragePaths stor
 
     public async Task<AlbumRecord> EnsureMetadataAsync(AlbumRecord album, CancellationToken ct)
     {
+        var reloj = Stopwatch.StartNew();
         var files = storage.GetAlbumFiles(album.UserId, album.FolderName)
             .Where(file => !file.IsDirectory && Path.GetExtension(file.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
             .ToArray();
@@ -65,11 +67,17 @@ public sealed class AlbumCatalog(ApplicationDbContext db, AlbumStoragePaths stor
             try { metadata = JsonSerializer.Deserialize<List<AlbumPhotoMetadata>>(album.PhotoMetadataJson); }
             catch (JsonException) { }
         }
-        if (metadata != null && AlbumMetadataReader.Matches(metadata, files)) return album;
-        metadata = await AlbumMetadataReader.ReadBatchAsync(files, ct);
+        if (metadata != null && AlbumMetadataReader.Matches(metadata, files))
+        {
+            log.LogTrace("Metadatos vigentes para álbum {AlbumId}: {Count} fotos en {ElapsedMs} ms", album.Id, files.Length, reloj.ElapsedMilliseconds);
+            return album;
+        }
+        log.LogInformation("Releyendo dimensiones para álbum {AlbumId}: {Count} fotos", album.Id, files.Length);
+        metadata = await AlbumMetadataReader.ReadBatchAsync(files, ct, log);
         album.PhotoMetadataJson = JsonSerializer.Serialize(metadata);
         await db.Albums.Where(a => a.Id == album.Id)
             .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.PhotoMetadataJson, album.PhotoMetadataJson), ct);
+        log.LogInformation("Metadatos actualizados para álbum {AlbumId} en {ElapsedMs} ms", album.Id, reloj.ElapsedMilliseconds);
         return album;
     }
 
