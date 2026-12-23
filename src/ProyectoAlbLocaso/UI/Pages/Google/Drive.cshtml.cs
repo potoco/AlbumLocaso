@@ -75,7 +75,7 @@ public class DriveModel : PageModel
         try
         {
             var result = await _cloudStorage.ImportFolderAsync(connectionId, folderId, HttpContext.RequestAborted);
-            var album = await _catalog.EnsureAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, result.FolderName, HttpContext.RequestAborted);
+            var album = await _catalog.EnsureAsync(User.FindFirstValue(ClaimTypes.NameIdentifier)!, result.FolderName, HttpContext.RequestAborted, result.PhotoMetadataJson);
             TempData["ImportSuccess"] = $"Se importaron {result.ImageCount} fotos de «{result.FolderName}» a AlbumKra. Código para TV: {album.Code}.";
         }
         catch (InvalidOperationException ex)

@@ -74,6 +74,7 @@ public class ApplicationDbContext : IdentityDbContext<ApplicationUser>
             entity.Property(x => x.UserId).HasMaxLength(450).IsRequired();
             entity.Property(x => x.FolderName).HasMaxLength(255).IsRequired();
             entity.Property(x => x.CreatedAt).IsRequired();
+            entity.Property(x => x.PhotoMetadataJson).HasColumnType("nvarchar(max)");
             entity.HasIndex(x => x.Code).IsUnique();
             entity.HasIndex(x => new { x.UserId, x.FolderName }).IsUnique();
             entity.HasOne<ApplicationUser>()

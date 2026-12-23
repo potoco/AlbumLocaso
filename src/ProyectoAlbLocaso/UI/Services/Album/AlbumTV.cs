@@ -11,7 +11,7 @@ using FrontUI.Services.Cloud;
 
 namespace FrontUI.Services.Album;
 
-public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) : IDisposable
+public sealed class AlbumTV(AlbumStoragePaths storage, ILogger<AlbumTV> log) : IDisposable
 {
     public record Foto(IFileInfo Archivo, double Ratio, SKEncodedOrigin Orientacion)
     {
@@ -22,37 +22,48 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
     // Se conservan JPEG comprimidos, nunca los mapas de bits de los originales.
     private readonly MemoryCache cache = new(new MemoryCacheOptions { SizeLimit = 48 * 1024 * 1024 });
     private readonly SemaphoreSlim turno = new(1, 1);
-    private readonly string cacheRoot = Path.Combine(entorno.ContentRootPath, "AlbumPresentationCache");
+    private readonly string cacheRoot = storage.PresentationCacheRoot;
     private const long MaxDiskBytes = 2L * 1024 * 1024 * 1024;
     private record FotoGuardada(string Nombre, double Ratio, SKEncodedOrigin Orientacion);
     private record PresentacionGuardada(int Ancho, int Alto, int Omitidas, List<List<FotoGuardada>> Hojas);
     private record MetadatosGuardados(List<FotoGuardada> Fotos, int Omitidas);
 
-    public async Task<Album> Preparar(AlbumRecord registro, int proporcion, int anchoDisponible, int altoDisponible, CancellationToken ct)
+    public async Task<Album> Preparar(AlbumRecord registro, int proporcion, int anchoDisponible, int altoDisponible, CancellationToken ct, Action<int>? progreso = null)
     {
+        int ultimoProgreso = -1;
+        void Informar(int valor)
+        {
+            if (valor <= ultimoProgreso) return;
+            ultimoProgreso = valor;
+            progreso?.Invoke(valor);
+        }
+
         // Los clientes anteriores solo envían la proporción.
         bool medidas = anchoDisponible > 0 && altoDisponible > 0;
         double aspecto = Math.Clamp(medidas ? (double)anchoDisponible / altoDisponible
             : proporcion / 100d, 1.6, 2.6);
-        var ruta = Path.GetRelativePath(entorno.WebRootPath,
-            AlbumStoragePaths.ForAlbum(entorno, registro.UserId, registro.FolderName)).Replace('\\', '/');
-        var archivos = entorno.WebRootFileProvider.GetDirectoryContents(ruta)
-            .Where(f => !f.IsDirectory && Path.GetExtension(f.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
+        var archivos = storage.GetAlbumFiles(registro.UserId, registro.FolderName)
+            .Where(f => Path.GetExtension(f.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
             .OrderBy(f => f.Name, StringComparer.Create(CultureInfo.InvariantCulture,
                 CompareOptions.NumericOrdering | CompareOptions.IgnoreCase))
             .ThenBy(f => f.Name, StringComparer.Ordinal).ToArray();
+        Informar(5);
         // Se comparte una hoja entre áreas próximas; el navegador ajusta la imagen al espacio real.
-        int anchoClase = medidas ? Math.Clamp((int)Math.Ceiling(anchoDisponible / 160d) * 160, 320, 1600) : 1600;
+        int anchoClase = medidas ? Math.Clamp((int)Math.Ceiling(anchoDisponible / 160d) * 160, 320, 3840) : 1920;
         double aspectoClase = Math.Round(aspecto * 20, MidpointRounding.AwayFromZero) / 20;
         var huella = $"tv7-{registro.Id}" + string.Concat(archivos.Select(f =>
             $"|{f.Name}:{f.Length}:{f.LastModified.UtcTicks}"));
         string fotosVersion = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(huella)));
-        string version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"tv8-{fotosVersion}-{anchoClase}-{aspectoClase.ToString(CultureInfo.InvariantCulture)}")));
+        string version = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"tv9-{fotosVersion}-{anchoClase}-{aspectoClase.ToString(CultureInfo.InvariantCulture)}")));
         var reloj = Stopwatch.StartNew();
         await turno.WaitAsync(ct);
         try
         {
-            if (cache.TryGetValue(version, out Album? existente) && existente != null) return existente;
+            if (cache.TryGetValue(version, out Album? existente) && existente != null)
+            {
+                Informar(88);
+                return existente;
+            }
             var carpeta = Path.Combine(cacheRoot, registro.Id.ToString("N"));
             var porNombre = archivos.ToDictionary(f => f.Name, StringComparer.Ordinal);
             var manifiesto = Path.Combine(carpeta, version + ".json");
@@ -62,36 +73,34 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
                 var hojasGuardadas = guardada.Hojas.Select(h => h.Select(f => new Foto(porNombre[f.Nombre], f.Ratio, f.Orientacion)).ToList()).ToList();
                 var lista = new Album(registro.Code, version, guardada.Ancho, guardada.Alto, hojasGuardadas, guardada.Omitidas);
                 log.LogInformation("Presentación {Version}: manifiesto en {Ms} ms", version, reloj.ElapsedMilliseconds);
+                Informar(88);
                 return GuardarEnMemoria(lista, archivos.Length);
             }
-            var metadatos = await LeerJson<MetadatosGuardados>(Path.Combine(carpeta, fotosVersion + ".metadata.json"), ct);
-            if (metadatos == null || metadatos.Fotos.Any(f => !porNombre.ContainsKey(f.Nombre)))
+            MetadatosGuardados? metadatos = null;
+            if (!string.IsNullOrEmpty(registro.PhotoMetadataJson))
             {
-                var leidas = new List<FotoGuardada>();
-                foreach (var archivo in archivos)
+                try
                 {
-                    ct.ThrowIfCancellationRequested();
-                    using var stream = archivo.CreateReadStream();
-                    using var codec = SKCodec.Create(stream);
-                    if (codec == null || codec.Info.Height <= 0 || codec.Info.Width <= 0)
+                    var guardados = JsonSerializer.Deserialize<List<AlbumPhotoMetadata>>(registro.PhotoMetadataJson);
+                    if (guardados != null && AlbumMetadataReader.Matches(guardados, archivos))
                     {
-                        log.LogWarning("Imagen ilegible: {Foto}", archivo.Name);
-                        continue;
+                        var porFoto = guardados.ToDictionary(f => f.Name, StringComparer.Ordinal);
+                        metadatos = new MetadatosGuardados(archivos.Select(f => porFoto[f.Name])
+                            .Where(f => f.Width > 0 && f.Height > 0)
+                            .Select(f => new FotoGuardada(f.Name, f.Ratio, (SKEncodedOrigin)f.Origin)).ToList(), 0);
+                        metadatos = metadatos with { Omitidas = archivos.Length - metadatos.Fotos.Count };
                     }
-                    double ratio = (double)codec.Info.Width / codec.Info.Height;
-                    if ((int)codec.EncodedOrigin >= 5) ratio = 1 / ratio;
-                    leidas.Add(new FotoGuardada(archivo.Name, ratio, codec.EncodedOrigin));
                 }
-                metadatos = new MetadatosGuardados(leidas, archivos.Length - leidas.Count);
-                await EscribirJson(Path.Combine(carpeta, fotosVersion + ".metadata.json"), metadatos, ct);
+                catch (JsonException) { }
             }
+            if (metadatos == null)
+                throw new InvalidOperationException("Faltan los metadatos del álbum en la base de datos.");
+            Informar(88);
             long metadatosMs = reloj.ElapsedMilliseconds;
             var fotos = metadatos.Fotos.Select(f => new Foto(porNombre[f.Nombre], f.Ratio, f.Orientacion)).ToList();
             var hojas = Compaginar(fotos, aspectoClase);
-            // Aproximadamente 96 MiB de píxeles para el álbum típico de 30 hojas.
-            int ancho = Math.Clamp((int)Math.Sqrt(96d * 1024 * 1024 / 4 * aspectoClase /
-                Math.Max(1, hojas.Count)), 960, 1600);
-            if (medidas) ancho = Math.Min(ancho, anchoClase);
+            // Solo se decodifican las hojas próximas, por eso el tamaño no depende del número de hojas.
+            int ancho = anchoClase;
             var album = new Album(registro.Code, version, ancho, (int)Math.Round(ancho / aspectoClase), hojas, metadatos.Omitidas);
             await EscribirJson(manifiesto, new PresentacionGuardada(album.Ancho, album.Alto, album.Omitidas,
                 hojas.Select(h => h.Select(f => new FotoGuardada(f.Archivo.Name, f.Ratio, f.Orientacion)).ToList()).ToList()), ct);
@@ -179,10 +188,8 @@ public sealed class AlbumTV(IWebHostEnvironment entorno, ILogger<AlbumTV> log) :
             {
                 var guardada = await LeerJson<PresentacionGuardada>(Path.Combine(carpeta, version + ".json"), ct);
                 if (guardada == null) return null;
-                var ruta = Path.GetRelativePath(entorno.WebRootPath,
-                    AlbumStoragePaths.ForAlbum(entorno, registro.UserId, registro.FolderName)).Replace('\\', '/');
-                var archivos = entorno.WebRootFileProvider.GetDirectoryContents(ruta)
-                    .Where(f => !f.IsDirectory).ToDictionary(f => f.Name, StringComparer.Ordinal);
+                var archivos = storage.GetAlbumFiles(registro.UserId, registro.FolderName)
+                    .ToDictionary(f => f.Name, StringComparer.Ordinal);
                 if (guardada.Hojas.Any(h => h.Any(f => !archivos.ContainsKey(f.Nombre)))) return null;
                 var hojas = guardada.Hojas.Select(h => h.Select(f => new Foto(archivos[f.Nombre], f.Ratio, f.Orientacion)).ToList()).ToList();
                 album = GuardarEnMemoria(new Album(registro.Code, version, guardada.Ancho, guardada.Alto, hojas, guardada.Omitidas), archivos.Count);

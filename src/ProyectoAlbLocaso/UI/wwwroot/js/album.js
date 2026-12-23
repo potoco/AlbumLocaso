@@ -1,17 +1,10 @@
     let paginas = [];
-    let fotosMedidasPC = [];
-    let revisionPC = 0;
-    let ajustePC;
     let indiceActual = 0;
     let slideshowTimer = null;
     let bufferNumeros = '';
     let timerNumeros = null;
 
     const pageEl = document.getElementById('page');
-    // tv=0 fuerza la galería JavaScript y tv=1 las hojas generadas en el servidor.
-    const modoTV = /[?&]tv=([01])(?:&|$)/.exec(location.search);
-    const esTV = modoTV ? modoTV[1] === '1' :
-        /Smart[ -]?TV|Tizen|Web0S|WebOS|NetCast|HbbTV|Android TV|GoogleTV/i.test(navigator.userAgent);
     let girando = false;
     const stageEl = document.getElementById('stage');
     const previousButton = document.getElementById('previous-page');
@@ -25,50 +18,28 @@
     const introButtonEl = document.getElementById('intro-cover-button');
     const introCollageEl = document.getElementById('intro-collage');
     const introActionEl = document.getElementById('intro-action');
-    let archivosPromise;
+    const introProgressEl = document.getElementById('intro-progress');
+    const introProgressTextEl = document.getElementById('intro-progress-text');
+    const introProgressBarEl = document.getElementById('intro-progress-bar');
     let portadaAbierta = false;
     let entradaPendiente = false;
 
-    function archivosDelAlbum() {
-        if (!archivosPromise) {
-            archivosPromise = fetch(document.body.dataset.fotosEndpoint, { headers: { 'Accept': 'application/json' } })
-                .then(respuesta => {
-                    if (!respuesta.ok) throw new Error(`No se pudo obtener la lista de fotos (${respuesta.status})`);
-                    return respuesta.json();
-                });
-        }
-        return archivosPromise;
+    function actualizarProgreso(porcentaje, descripcion) {
+        const valor = Math.max(0, Math.min(100, Math.round(porcentaje)));
+        introProgressEl.hidden = false;
+        introProgressTextEl.textContent = `${valor} % · ${descripcion}`;
+        introProgressBarEl.value = valor;
+        if (entradaPendiente) introActionEl.textContent = `Preparando la presentación… ${valor} %`;
     }
 
-    async function prepararPortada() {
-        try {
-            const archivos = await archivosDelAlbum();
-            const fotos = [...new Map(archivos.map(archivo => [archivo.nombre, archivo])).values()];
-            if (!fotos.length) {
-                introActionEl.textContent = 'Este álbum todavía no tiene fotos';
-                return;
-            }
-            const posiciones = [...new Set([0, Math.floor((fotos.length - 1) / 2), fotos.length - 1])];
-            for (const posicion of posiciones) {
-                const imagen = document.createElement('img');
-                imagen.src = fotos[posicion].url;
-                imagen.alt = '';
-                imagen.loading = 'eager';
-                introCollageEl.appendChild(imagen);
-            }
-            introCollageEl.classList.add(`intro-collage-${posiciones.length}`);
-            introActionEl.textContent = 'Toca para comenzar';
-            introButtonEl.disabled = false;
-            introButtonEl.focus();
-        } catch (error) {
-            introActionEl.textContent = 'No se pudo abrir el álbum';
-            console.error(error);
-        }
+    function terminarProgreso() {
+        introProgressEl.hidden = true;
+        introActionEl.textContent = 'Toca para comenzar';
     }
 
     function abrirPresentacion() {
-        if (!entradaPendiente || !paginas.length || !(document.fullscreenElement || document.webkitFullscreenElement)) return;
-        if (esTV && medidasTV !== clasePantallaTV()) return;
+        if (!entradaPendiente || !paginas.length) return;
+        if (medidasTV !== clasePantallaTV()) return;
         entradaPendiente = false;
         portadaAbierta = true;
         introCoverEl.classList.add('intro-opening');
@@ -83,40 +54,20 @@
     async function entrarAlAlbum() {
         if (introButtonEl.disabled) return;
         introButtonEl.disabled = true;
-        try {
-            if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
-                const elemento = document.documentElement;
-                const solicitar = elemento.requestFullscreen || elemento.webkitRequestFullscreen || elemento.webkitRequestFullScreen;
-                if (!solicitar) throw new Error('Pantalla completa no disponible');
-                // La solicitud debe ocurrir directamente dentro del gesto del usuario.
-                const solicitud = solicitar.call(elemento);
-                if (solicitud && typeof solicitud.then === 'function') {
-                    await solicitud;
-                } else if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
-                    // Algunos navegadores de TV confirman el cambio solo mediante el evento.
-                    await new Promise(resolve => {
-                        const terminar = () => {
-                            clearTimeout(espera);
-                            document.removeEventListener('fullscreenchange', terminar);
-                            document.removeEventListener('webkitfullscreenchange', terminar);
-                            resolve();
-                        };
-                        const espera = setTimeout(terminar, 1500);
-                        document.addEventListener('fullscreenchange', terminar, { once: true });
-                        document.addEventListener('webkitfullscreenchange', terminar, { once: true });
-                    });
-                }
+        if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
+            const solicitar = document.documentElement.requestFullscreen
+                || document.documentElement.webkitRequestFullscreen || document.documentElement.webkitRequestFullScreen;
+            if (solicitar) {
+                try {
+                    const solicitud = solicitar.call(document.documentElement);
+                    if (solicitud?.catch) solicitud.catch(error => console.info('Pantalla completa no disponible.', error));
+                } catch (error) { console.info('Pantalla completa no disponible.', error); }
             }
-            if (!(document.fullscreenElement || document.webkitFullscreenElement)) throw new Error('Pantalla completa no activa');
-            entradaPendiente = true;
-            introActionEl.textContent = 'Preparando la presentación…';
-            abrirPresentacion();
-        } catch (error) {
-            entradaPendiente = false;
-            introActionEl.textContent = 'Toca para comenzar';
-            introButtonEl.disabled = false;
-            console.info('No se pudo activar pantalla completa.', error);
         }
+        entradaPendiente = true;
+        programarAjusteTV();
+        introActionEl.textContent = 'Preparando la presentación…';
+        abrirPresentacion();
     }
 
     introButtonEl.addEventListener('click', entrarAlAlbum);
@@ -151,182 +102,6 @@
             hudEl._hideTimer = setTimeout(() => hudEl.classList.remove('visible'), duracion);
         }
 
-    function formatearTitulo(nombreArchivo) {
-            return nombreArchivo
-    .replace(/\.(jpe?g|png)$/i, '')
-    .replace(/[-_]+/g, ' ')
-    .trim();
-        }
-
-    function escaparAtributo(valor) {
-        return String(valor).replace(/[&<>"']/g, caracter => ({
-            '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
-        })[caracter]);
-    }
-
-    function medirImagen(url, texto, ordenOriginal) {
-            return new Promise((resolve) => {
-                const img = new Image();
-                img.onload = () => {
-                    const ratio = img.naturalHeight > 0 ? (img.naturalWidth / img.naturalHeight) : 1.33;
-    resolve({url, texto, ratio, ordenOriginal});
-                };
-                img.onerror = () => resolve(null);
-    img.src = url;
-            });
-        }
-
-    // Barrido global (Bin-Packing First-Fit con búsqueda hacia adelante)
-    function armarPaginasConBarrido(listaFotos) {
-            const resultado = [];
-            const esPanoramica = (f) => f.ratio >= 1.55;
-
-            // Calculamos la proporción real disponible del escenario en pantalla
-            const proporcion = (stageEl.clientWidth > 0 && stageEl.clientHeight > 0)
-    ? (stageEl.clientWidth / stageEl.clientHeight)
-    : 2.05;
-    const stageRatio = Math.round(Math.max(1.6, Math.min(2.6, proporcion)) * 20) / 20;
-
-    // Presupuesto ideal de suma de ratios por hoja para llenar el ancho sin achicar de más
-    const presupuestoOptimo = Math.max(2.25, stageRatio * 1.12);
-    const presupuestoTolerancia = Math.max(3.10, stageRatio * 1.32);
-
-    // 1. Separar las panorámicas (van solas a pantalla completa)
-    const pendientes = [];
-    for (const foto of listaFotos) {
-                if (esPanoramica(foto)) {
-        resultado.push({
-            layout: 'wide',
-            items: [foto],
-            ordenBase: foto.ordenOriginal
-        });
-                } else {
-        pendientes.push(foto);
-                }
-            }
-
-    // 2. Barrer todas las fotos restantes buscando combinaciones que llenen la hoja
-    const usadas = new Array(pendientes.length).fill(false);
-
-    for (let i = 0; i < pendientes.length; i++) {
-                if (usadas[i]) continue;
-
-    usadas[i] = true;
-    const grupo = [pendientes[i]];
-    let sumaRatios = pendientes[i].ratio;
-
-    // Primera búsqueda: llenar hasta presupuestoOptimo (máximo 4 si son verticales muy angostas, o 3 normales)
-    for (let j = i + 1; j < pendientes.length; j++) {
-                    if (usadas[j]) continue;
-
-    const candidata = pendientes[j];
-    const maxFotosPorHoja = (sumaRatios + candidata.ratio <= stageRatio * 1.05) ? 4 : 3;
-
-    if (grupo.length < maxFotosPorHoja && (sumaRatios + candidata.ratio) <= presupuestoOptimo) {
-        usadas[j] = true;
-    grupo.push(candidata);
-    sumaRatios += candidata.ratio;
-                    }
-
-                    // Si ya cubrimos más del 88% del presupuesto, la hoja está visualmente llena
-                    if (sumaRatios >= presupuestoOptimo * 0.88) break;
-                }
-
-    // Segunda búsqueda de respaldo: si la foto quedó sola (ej. una 4:3 de 1.33 y solo quedan otras 4:3),
-    // relajamos tolerancia para juntar 2 en vez de dejarla sola
-    if (grupo.length === 1) {
-                    for (let j = i + 1; j < pendientes.length; j++) {
-                        if (usadas[j]) continue;
-    const candidata = pendientes[j];
-    if ((sumaRatios + candidata.ratio) <= presupuestoTolerancia) {
-        usadas[j] = true;
-    grupo.push(candidata);
-    sumaRatios += candidata.ratio;
-    break;
-                        }
-                    }
-                }
-
-    resultado.push({
-        layout: 'group',
-    items: grupo,
-    ordenBase: grupo[0].ordenOriginal
-                });
-            }
-
-            // 3. Mantener el orden cronológico general según la primera foto de cada hoja
-            resultado.sort((a, b) => a.ordenBase - b.ordenBase);
-    return resultado;
-        }
-
-    // Calcula ancho y alto exactos en píxeles de cada foto para 0% recorte
-    function aplicarDimensionesExactas(pagina) {
-            if (pagina.layout === 'wide') return;
-
-    const stageW = stageEl.clientWidth;
-    const stageH = stageEl.clientHeight;
-    if (stageW <= 0 || stageH <= 0) return;
-
-    const n = pagina.items.length;
-    const cardPadX = 18; // 8 px de marco y 1 px de borde por lado
-    const cardPadY = cardPadX + Math.ceil(stageW * 0.012); // espacio para la inclinación
-    const margenEntreCards = 24 * n;
-
-            const sumaRatios = pagina.items.reduce((acc, f) => acc + f.ratio, 0);
-
-    const maxAltoPorAltura = stageH - cardPadY;
-    const maxAltoPorAncho = (stageW - (cardPadX * n) - margenEntreCards) / sumaRatios;
-    const altoFinal = Math.max(120, Math.floor(Math.min(maxAltoPorAltura, maxAltoPorAncho)));
-
-    const boxes = stageEl.querySelectorAll('.img-box');
-    const cards = stageEl.querySelectorAll('.photo-card');
-
-            pagina.items.forEach((foto, idx) => {
-                const anchoFoto = Math.floor(altoFinal * foto.ratio);
-    if (boxes[idx]) {
-        boxes[idx].style.width = `${anchoFoto}px`;
-    boxes[idx].style.height = `${altoFinal}px`;
-                }
-    if (cards[idx]) {
-        cards[idx].style.width = `${anchoFoto + cardPadX}px`;
-                }
-            });
-        }
-
-    function precargarVecinas(indice) {
-            if (paginas.length <= 1) return;
-    const siguiente = (indice + 1) % paginas.length;
-    const anterior = (indice - 1 + paginas.length) % paginas.length;
-            [siguiente, anterior].forEach(idx => {
-        paginas[idx].items.forEach(foto => {
-            const img = new Image();
-            img.src = foto.url;
-        });
-            });
-        }
-
-    function mostrarPagina(indice) {
-        indiceActual = indice;
-        const pagina = paginas[indice];
-        stageEl.className = `album-stage stage-${pagina.layout}`;
-        stageEl.innerHTML = pagina.items.map(foto => `
-        <div class="photo-card">
-            <div class="img-box">
-                <div class="corner tl"></div>
-                <div class="corner tr"></div>
-                <div class="corner bl"></div>
-                <div class="corner br"></div>
-                <img src="${foto.url}" alt="${escaparAtributo(foto.texto)}">
-            </div>
-        </div>
-        `).join('');
-
-        aplicarDimensionesExactas(pagina);
-
-        previousButton.disabled = nextButton.disabled = paginas.length < 2;
-        counterEl.textContent = `Página ${indiceActual + 1} de ${paginas.length}`;
-    }
-
     let medidasTV = '';
     let revisionTV = 0;
     let ajusteTV;
@@ -334,9 +109,11 @@
     let vistaPrevia = null;
 
     function clasePantallaTV() {
-        const ancho = stageEl.clientWidth, alto = stageEl.clientHeight;
+        const densidad = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
+        const ancho = Math.round(stageEl.clientWidth * densidad);
+        const alto = Math.round(stageEl.clientHeight * densidad);
         if (!ancho || !alto) return '';
-        const anchoClase = Math.max(320, Math.min(1600, Math.ceil(ancho / 160) * 160));
+        const anchoClase = Math.max(320, Math.min(3840, Math.ceil(ancho / 160) * 160));
         const aspectoClase = Math.round(Math.max(1.6, Math.min(2.6, ancho / alto)) * 20) / 20;
         return `${anchoClase}x${aspectoClase}`;
     }
@@ -400,8 +177,48 @@
         ajusteTV = setTimeout(iniciarTV, 120);
     }
 
+    async function obtenerAlbumConProgreso(ancho, alto, alProgresar) {
+        const url = new URL(document.body.dataset.albumProgressEndpoint, location.href);
+        url.searchParams.set('ancho', ancho);
+        url.searchParams.set('alto', alto);
+        const respuesta = await fetch(url.href, { cache: 'no-store' });
+        if (!respuesta.ok) throw new Error('No se pudo preparar el álbum.');
+        if (!respuesta.body?.getReader || !window.TextDecoder) {
+            const alternativa = new URL(document.body.dataset.albumEndpoint, location.href);
+            alternativa.searchParams.set('ancho', ancho);
+            alternativa.searchParams.set('alto', alto);
+            const resultado = await fetch(alternativa.href, { cache: 'no-store' });
+            if (!resultado.ok) throw new Error('No se pudo preparar el álbum.');
+            return resultado.json();
+        }
+
+        const lector = respuesta.body.getReader();
+        const decodificador = new TextDecoder();
+        let pendiente = '';
+        let album;
+        while (true) {
+            const { value, done } = await lector.read();
+            pendiente += decodificador.decode(value || new Uint8Array(), { stream: !done });
+            let salto;
+            while ((salto = pendiente.indexOf('\n')) >= 0) {
+                const linea = pendiente.slice(0, salto);
+                pendiente = pendiente.slice(salto + 1);
+                if (!linea) continue;
+                const evento = JSON.parse(linea);
+                if (evento.error) throw new Error(evento.error);
+                if (typeof evento.progreso === 'number') alProgresar(evento.progreso);
+                if (evento.hojas) album = evento;
+            }
+            if (done) break;
+        }
+        if (!album) throw new Error('La preparación terminó sin páginas.');
+        return album;
+    }
+
     async function iniciarTV() {
-        const ancho = stageEl.clientWidth, alto = stageEl.clientHeight;
+        const densidad = Math.max(1, Math.min(4, window.devicePixelRatio || 1));
+        const ancho = Math.round(stageEl.clientWidth * densidad);
+        const alto = Math.round(stageEl.clientHeight * densidad);
         const medidas = clasePantallaTV();
         if (!ancho || !alto || medidas === medidasTV) return;
         medidasTV = medidas;
@@ -424,18 +241,23 @@
             </div>`;
         const progreso = stageEl.querySelector('progress');
         const estado = stageEl.querySelector('.tv-loading div');
+        progreso.max = 100;
+        progreso.value = 0;
+        actualizarProgreso(0, 'Organizando las fotografías');
+        function mostrarProgresoTV(valor, descripcion) {
+            if (revision !== revisionTV) return;
+            progreso.value = valor;
+            estado.textContent = `${descripcion} · ${valor} %`;
+            actualizarProgreso(valor, descripcion);
+        }
         if (vistaPrevia) {
             vistaPrevia.classList.remove('turning', 'returning');
             stageEl.appendChild(vistaPrevia);
             ajustarVistaTV(vistaPrevia);
         }
         try {
-            const url = new URL(document.body.dataset.albumEndpoint, location.href);
-            url.searchParams.set('ancho', ancho);
-            url.searchParams.set('alto', alto);
-            const respuesta = await fetch(url.href, { cache: 'no-store' });
-            if (!respuesta.ok) throw new Error('No se pudo preparar el álbum.');
-            const album = await respuesta.json();
+            const album = await obtenerAlbumConProgreso(ancho, alto,
+                valor => mostrarProgresoTV(valor, 'Organizando las fotografías'));
             if (revision !== revisionTV) return;
             if (!album.hojas.length) {
                 if (vistaPrevia) vistaPrevia.remove();
@@ -443,6 +265,9 @@
                 counterEl.textContent = 'Página 0 de 0';
                 estado.textContent = 'No se encontraron fotografías JPG o PNG que se puedan mostrar.';
                 progreso.hidden = true;
+                introActionEl.textContent = 'No hay fotos que se puedan mostrar';
+                introProgressEl.hidden = true;
+                introButtonEl.disabled = true;
                 return;
             }
 
@@ -450,8 +275,7 @@
             const destino = album.hojas.findIndex(hoja => hoja.archivos.includes(fotoReferencia));
             const preparadas = [];
             const libro = document.createDocumentFragment();
-            progreso.max = album.hojas.length;
-            progreso.value = 0;
+            mostrarProgresoTV(90, 'Cargando la primera página');
             for (const hoja of album.hojas) {
                 const imagen = new Image();
                 imagen.className = hoja.panoramica ? 'tv-sheet tv-wide' : 'tv-sheet';
@@ -467,10 +291,21 @@
             paginas = preparadas;
             await cargarHojaTV(indiceActual);
             if (revision !== revisionTV) return;
+            mostrarProgresoTV(100, 'Presentación lista');
+            terminarProgreso();
             stageEl.querySelector('.tv-loading')?.remove();
             if (vistaPrevia) vistaPrevia.remove();
             vistaPrevia = null;
             paginas[indiceActual].classList.add('current');
+            if (!introCollageEl.firstChild) {
+                const portada = new Image();
+                portada.src = paginas[indiceActual].src;
+                portada.alt = '';
+                introCollageEl.appendChild(portada);
+                introCollageEl.classList.add('intro-collage-1');
+                introCollageEl.hidden = false;
+            }
+            introButtonEl.disabled = false;
             abrirPresentacion();
             ajustarVistaTV(paginas[indiceActual]);
             previousButton.disabled = nextButton.disabled = paginas.length < 2;
@@ -483,6 +318,9 @@
             console.error(error);
             progreso.hidden = true;
             estado.textContent = 'No se pudo completar la presentación.';
+            introActionEl.textContent = 'No se pudo preparar la presentación';
+            introProgressEl.hidden = true;
+            introButtonEl.disabled = false;
             const reintentar = document.createElement('button');
             reintentar.type = 'button';
             reintentar.textContent = 'Volver a intentar';
@@ -535,21 +373,7 @@
         if (nuevoIndice < 0) nuevoIndice = paginas.length - 1;
         if (nuevoIndice >= paginas.length) nuevoIndice = 0;
 
-        if (esTV) {
-            if (nuevoIndice !== indiceActual) {
-                girarHojaTV(nuevoIndice, direccion === 'prev');
-            }
-            return;
-        }
-
-        pageEl.classList.add(direccion === 'next' ? 'flip-next' : 'flip-prev');
-        const revision = revisionPC;
-        setTimeout(() => {
-            if (revision !== revisionPC) return;
-            mostrarPagina(nuevoIndice);
-            pageEl.classList.remove('flip-next', 'flip-prev');
-            precargarVecinas(indiceActual);
-        }, 260);
+        if (nuevoIndice !== indiceActual) girarHojaTV(nuevoIndice, direccion === 'prev');
     }
 
     function toggleSlideshow() {
@@ -563,77 +387,6 @@
                 slideshowTimer = setInterval(() => renderizarPagina(indiceActual + 1, 'next'), 5000);
             }
         }
-
-    function recompaginarPC() {
-        if (!fotosMedidasPC.length) return;
-        const fotoActual = paginas[indiceActual]?.items[0]?.ordenOriginal;
-        paginas = armarPaginasConBarrido(fotosMedidasPC);
-        revisionPC++;
-        pageEl.classList.remove('flip-next', 'flip-prev');
-        const destino = paginas.findIndex(pagina => pagina.items.some(foto => foto.ordenOriginal === fotoActual));
-        mostrarPagina(destino >= 0 ? destino : 0);
-        abrirPresentacion();
-    }
-
-    async function inicializarAlbum() {
-            try {
-    const archivos = await archivosDelAlbum();
-    const unicosOrdenados = [...new Map(archivos.map(archivo => [archivo.nombre, archivo])).values()]
-                    .sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {
-                        numeric: true,
-    sensitivity: 'base'
-                    }));
-
-    if (unicosOrdenados.length === 0) {
-        stageEl.innerHTML = '<div class="status-msg">No se encontraron fotos JPG o PNG en este álbum.</div>';
-    return;
-                }
-
-    const fotosMedidas = [];
-    const LOTE = 15;
-    for (let i = 0; i < unicosOrdenados.length; i += LOTE) {
-                    const grupo = unicosOrdenados.slice(i, i + LOTE);
-    const resultados = await Promise.all(
-                        grupo.map((archivo, idxEnLote) =>
-    medirImagen(archivo.url, formatearTitulo(archivo.nombre), i + idxEnLote)
-    )
-    );
-    fotosMedidas.push(...resultados.filter(Boolean));
-                }
-
-    if (fotosMedidas.length === 0) {
-        throw new Error('El servidor encontró fotos, pero ninguna pudo cargarse');
-                }
-
-    fotosMedidasPC = fotosMedidas;
-    paginas = armarPaginasConBarrido(fotosMedidasPC);
-    revisionPC++;
-    mostrarHUD(`Álbum compaginado: ${fotosMedidas.length} fotos en ${paginas.length} hojas`, 2600);
-    renderizarPagina(0);
-    abrirPresentacion();
-            } catch (error) {
-        stageEl.innerHTML = '<div class="status-msg">Error cargando las fotos. Revisá la consola del navegador.</div>';
-    console.error(error);
-            }
-        }
-
-        window.addEventListener('resize', () => {
-            if (!esTV && paginas[indiceActual]) {
-        aplicarDimensionesExactas(paginas[indiceActual]);
-        clearTimeout(ajustePC);
-        ajustePC = setTimeout(recompaginarPC, 150);
-            }
-        });
-    if (!esTV) {
-        document.addEventListener('fullscreenchange', () => {
-            clearTimeout(ajustePC);
-            ajustePC = setTimeout(recompaginarPC, 150);
-        });
-        document.addEventListener('webkitfullscreenchange', () => {
-            clearTimeout(ajustePC);
-            ajustePC = setTimeout(recompaginarPC, 150);
-        });
-    }
 
     function cambiarPantallaCompleta() {
         const estaEnPantallaCompleta = document.fullscreenElement || document.webkitFullscreenElement;
@@ -684,12 +437,10 @@
         });
     }
 
-    if (esTV) {
-        stageEl.classList.add('tv-book');
-        window.addEventListener('resize', programarAjusteTV);
-        document.addEventListener('fullscreenchange', programarAjusteTV);
-        document.addEventListener('webkitfullscreenchange', programarAjusteTV);
-    }
+    stageEl.classList.add('tv-book');
+    window.addEventListener('resize', programarAjusteTV);
+    document.addEventListener('fullscreenchange', programarAjusteTV);
+    document.addEventListener('webkitfullscreenchange', programarAjusteTV);
 
         // Control remoto
         document.addEventListener('keydown', (e) => {
@@ -765,7 +516,7 @@
     case 461:   // Back LG
     case 8:     // Backspace
     case 27:    // Escape
-    if (esTV && (document.fullscreenElement || document.webkitFullscreenElement)) {
+    if (document.fullscreenElement || document.webkitFullscreenElement) {
         if (code !== 27) {
             e.preventDefault();
             cambiarPantallaCompleta();
@@ -781,6 +532,5 @@
             }
         });
 
-    prepararPortada();
-    if (esTV) iniciarTV();
-    else inicializarAlbum();
+    introButtonEl.disabled = false;
+    introActionEl.textContent = 'Toca para comenzar';

@@ -10,4 +10,4 @@ public interface ICloudStorageService
     Task<AlbumImportResult> ImportFolderAsync(Guid connectionId, string folderId, CancellationToken cancellationToken);
 }
 
-public record AlbumImportResult(string FolderName, int ImageCount);
+public record AlbumImportResult(string FolderName, int ImageCount, string PhotoMetadataJson);

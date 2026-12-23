@@ -4,6 +4,9 @@ using Google.Apis.Drive.v3;
 using Google.Apis.Services;
 using Google.Apis.Download;
 using System.Security.Claims;
+using System.Text.Json;
+using System.Diagnostics;
+using FrontUI.Models;
 
 namespace FrontUI.Services.Cloud.Google;
 
@@ -11,15 +14,17 @@ public class GoogleDriveService : ICloudStorageService
 {
     private readonly ICloudConnectionStore _connectionStore;
     private readonly IHttpContextAccessor _httpContextAccessor;
-    private readonly IWebHostEnvironment _environment;
+    private readonly AlbumStoragePaths _storage;
+    private readonly ILogger<GoogleDriveService> _logger;
 
 
 
-    public GoogleDriveService(ICloudConnectionStore connectionStore, IHttpContextAccessor httpContextAccessor, IWebHostEnvironment environment)
+    public GoogleDriveService(ICloudConnectionStore connectionStore, IHttpContextAccessor httpContextAccessor, AlbumStoragePaths storage, ILogger<GoogleDriveService> logger)
     {
         _connectionStore = connectionStore;
         _httpContextAccessor = httpContextAccessor; 
-        _environment = environment;
+        _storage = storage;
+        _logger = logger;
     }
 
     public async Task<IEnumerable<CloudFolder>> GetFoldersAsync(
@@ -200,6 +205,7 @@ public class GoogleDriveService : ICloudStorageService
     public async Task<AlbumImportResult> ImportFolderAsync(
         Guid connectionId, string folderId, CancellationToken cancellationToken)
     {
+        var reloj = Stopwatch.StartNew();
         if (string.IsNullOrWhiteSpace(folderId))
             throw new InvalidOperationException("Elegí una carpeta de Google Drive para importar.");
 
@@ -224,7 +230,7 @@ public class GoogleDriveService : ICloudStorageService
             throw new InvalidOperationException("La carpeta seleccionada ya no está disponible.");
 
         var folderName = SafeName(folder.Name);
-        var albumRoot = AlbumStoragePaths.ForUser(_environment, userId);
+        var albumRoot = _storage.ForUser(userId);
         var destination = Path.Combine(albumRoot, folderName);
         if (Directory.Exists(destination))
             throw new InvalidOperationException($"Ya existe un álbum llamado «{folderName}». No se importó para evitar reemplazar fotos.");
@@ -245,6 +251,7 @@ public class GoogleDriveService : ICloudStorageService
 
         if (images.Count == 0)
             throw new InvalidOperationException("La carpeta no contiene archivos JPG o PNG en su nivel principal.");
+        var listadoMs = reloj.ElapsedMilliseconds;
 
         Directory.CreateDirectory(albumRoot);
         var staging = Path.Combine(albumRoot, $".import-{Guid.NewGuid():N}");
@@ -252,22 +259,30 @@ public class GoogleDriveService : ICloudStorageService
         try
         {
             var usedNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (var image in images)
+            var jobs = images.Select(image => (Image: image, Name: UniqueName(SafeName(image.Name), usedNames))).ToArray();
+            var metadata = new AlbumPhotoMetadata?[jobs.Length];
+            await Parallel.ForEachAsync(Enumerable.Range(0, jobs.Length),
+                new ParallelOptions { MaxDegreeOfParallelism = 4, CancellationToken = cancellationToken },
+                async (index, ct) =>
             {
-                cancellationToken.ThrowIfCancellationRequested();
-                var imageName = UniqueName(SafeName(image.Name), usedNames);
+                var (image, imageName) = jobs[index];
                 var imagePath = Path.Combine(staging, imageName);
                 await using (var stream = new FileStream(imagePath, FileMode.CreateNew, FileAccess.Write, FileShare.None))
                 {
-                    var download = await driveService.Files.Get(image.Id).DownloadAsync(stream, cancellationToken);
+                    var download = await driveService.Files.Get(image.Id).DownloadAsync(stream, ct);
                     if (download.Status != DownloadStatus.Completed)
                         throw new IOException($"No se pudo descargar {image.Name}.", download.Exception);
                 }
                 if (!HasImageSignature(imagePath, image.MimeType))
                     throw new InvalidOperationException($"«{image.Name}» no contiene una imagen JPG o PNG válida.");
-            }
+                metadata[index] = AlbumMetadataReader.Read(imagePath)
+                    ?? throw new InvalidOperationException($"«{image.Name}» no tiene dimensiones válidas.");
+            });
 
             Directory.Move(staging, destination);
+            _logger.LogInformation("Importación {Folder}: {Count} fotos; listado {ListMs} ms, descargas y metadatos {DownloadMs} ms",
+                folderName, images.Count, listadoMs, reloj.ElapsedMilliseconds - listadoMs);
+            return new AlbumImportResult(folderName, images.Count, JsonSerializer.Serialize(metadata));
         }
         finally
         {
@@ -275,7 +290,6 @@ public class GoogleDriveService : ICloudStorageService
                 Directory.Delete(staging, recursive: true);
         }
 
-        return new AlbumImportResult(folderName, images.Count);
     }
 
     private static bool IsAllowedImage(string? name, string? mimeType)

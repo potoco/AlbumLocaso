@@ -71,6 +71,7 @@ builder.Services.AddScoped<
     ICloudStorageService,
     GoogleDriveService>();
 builder.Services.AddScoped<AlbumCatalog>();
+builder.Services.AddSingleton<AlbumStoragePaths>();
 builder.Services.AddSingleton<AlbumTV>();
 
 
@@ -310,6 +311,8 @@ builder.Services.AddAuthorization();
 // ============================================================
 
 var app = builder.Build();
+app.Services.GetRequiredService<AlbumStoragePaths>()
+    .MigrateLegacy(app.Services.GetRequiredService<ILogger<AlbumStoragePaths>>());
 
 
 // ============================================================

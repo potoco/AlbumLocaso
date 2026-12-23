@@ -3,16 +3,28 @@ using FrontUI.Data;
 using FrontUI.Models;
 using Microsoft.Data.SqlClient;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.FileProviders;
+using FrontUI.Services.Cloud;
+using System.Text.Json;
 
 namespace FrontUI.Services;
 
-public sealed class AlbumCatalog(ApplicationDbContext db)
+public sealed class AlbumCatalog(ApplicationDbContext db, AlbumStoragePaths storage)
 {
-    public async Task<AlbumRecord> EnsureAsync(string userId, string folderName, CancellationToken ct = default)
+    public async Task<AlbumRecord> EnsureAsync(string userId, string folderName, CancellationToken ct = default, string? photoMetadataJson = null)
     {
         var existing = await db.Albums.AsNoTracking()
             .SingleOrDefaultAsync(album => album.UserId == userId && album.FolderName == folderName, ct);
-        if (existing != null) return existing;
+        if (existing != null)
+        {
+            if (photoMetadataJson != null && existing.PhotoMetadataJson != photoMetadataJson)
+            {
+                await db.Albums.Where(a => a.Id == existing.Id)
+                    .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.PhotoMetadataJson, photoMetadataJson), ct);
+                existing.PhotoMetadataJson = photoMetadataJson;
+            }
+            return existing;
+        }
 
         for (var attempt = 0; attempt < 20; attempt++)
         {
@@ -20,7 +32,8 @@ public sealed class AlbumCatalog(ApplicationDbContext db)
             {
                 UserId = userId,
                 FolderName = folderName,
-                Code = NewCode()
+                Code = NewCode(),
+                PhotoMetadataJson = photoMetadataJson
             };
             db.Albums.Add(album);
             try
@@ -39,6 +52,25 @@ public sealed class AlbumCatalog(ApplicationDbContext db)
         }
 
         throw new InvalidOperationException("No se pudo generar un código único para el álbum.");
+    }
+
+    public async Task<AlbumRecord> EnsureMetadataAsync(AlbumRecord album, CancellationToken ct)
+    {
+        var files = storage.GetAlbumFiles(album.UserId, album.FolderName)
+            .Where(file => !file.IsDirectory && Path.GetExtension(file.Name).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png")
+            .ToArray();
+        List<AlbumPhotoMetadata>? metadata = null;
+        if (!string.IsNullOrEmpty(album.PhotoMetadataJson))
+        {
+            try { metadata = JsonSerializer.Deserialize<List<AlbumPhotoMetadata>>(album.PhotoMetadataJson); }
+            catch (JsonException) { }
+        }
+        if (metadata != null && AlbumMetadataReader.Matches(metadata, files)) return album;
+        metadata = await AlbumMetadataReader.ReadBatchAsync(files, ct);
+        album.PhotoMetadataJson = JsonSerializer.Serialize(metadata);
+        await db.Albums.Where(a => a.Id == album.Id)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(a => a.PhotoMetadataJson, album.PhotoMetadataJson), ct);
+        return album;
     }
 
     public Task<AlbumRecord?> FindByCodeAsync(string code, CancellationToken ct = default)

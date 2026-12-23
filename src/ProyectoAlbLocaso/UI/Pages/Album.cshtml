@@ -12,8 +12,8 @@
     <title>@Model.AlbumName · AlbumKra</title>
     <link rel="stylesheet" href="~/css/album.css" asp-append-version="true">
 </head>
-<body data-fotos-endpoint="@Url.Page("/Album", "Fotos", new { code = Model.Code })"
-      data-album-endpoint="@Url.Page("/Album", "Album", new { code = Model.Code })">
+<body data-album-endpoint="@Url.Page("/Album", "Album", new { code = Model.Code })"
+      data-album-progress-endpoint="@Url.Page("/Album", "AlbumProgreso", new { code = Model.Code })">
 
     <div class="hud" id="hud"></div>
 
@@ -50,8 +50,12 @@
         <button type="button" class="intro-cover-button" id="intro-cover-button" disabled aria-label="Abrir álbum @Model.AlbumName">
             <span class="intro-eyebrow">Un álbum para recordar</span>
             <span class="intro-title">@Model.AlbumName</span>
-            <span class="intro-collage" id="intro-collage" aria-hidden="true"></span>
+            <span class="intro-collage" id="intro-collage" aria-hidden="true" hidden></span>
             <span class="intro-action" id="intro-action">Preparando el álbum…</span>
+            <span class="intro-progress" id="intro-progress" role="status" aria-live="polite" hidden>
+                <span id="intro-progress-text">0 %</span>
+                <progress id="intro-progress-bar" max="100" value="0" aria-label="Progreso de la presentación"></progress>
+            </span>
         </button>
     </div>
     <script src="~/js/album.js" asp-append-version="true"></script>

@@ -13,12 +13,12 @@ namespace FrontUI.Pages;
 [ResponseCache(Duration = 0,Location = ResponseCacheLocation.None,NoStore = true)]
 public class IndexModel : PageModel
 {
-    private readonly IWebHostEnvironment _environment;
+    private readonly AlbumStoragePaths _storage;
     private readonly AlbumCatalog _catalog;
 
-    public IndexModel(IWebHostEnvironment environment, AlbumCatalog catalog)
+    public IndexModel(AlbumStoragePaths storage, AlbumCatalog catalog)
     {
-        _environment = environment;
+        _storage = storage;
         _catalog = catalog;
     }
 
@@ -27,7 +27,7 @@ public class IndexModel : PageModel
     public async Task OnGetAsync()
     {
         var userId = User.FindFirstValue(ClaimTypes.NameIdentifier);
-        var albumRoot = AlbumStoragePaths.ForUser(_environment, userId);
+        var albumRoot = _storage.ForUser(userId);
         if (!Directory.Exists(albumRoot))
             return;
 

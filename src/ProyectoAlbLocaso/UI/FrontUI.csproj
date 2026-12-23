@@ -23,12 +23,14 @@
     </PackageReference>
     <PackageReference Include="SkiaSharp" Version="4.159.0" />
     <PackageReference Include="SkiaSharp.NativeAssets.Linux.NoDependencies" Version="4.159.0" />
+    <PackageReference Include="SkiaSharp.NativeAssets.Win32" Version="4.159.0" />
   </ItemGroup>
 
   <ItemGroup>
-    <Folder Include="wwwroot\Album\" />
     <Content Update="wwwroot\Album\**\*" CopyToPublishDirectory="Never" />
+    <Content Update="wwwroot\album\**\*" CopyToPublishDirectory="Never" />
     <Content Remove="AlbumPresentationCache\**\*" />
+    <Content Remove="Storage\**\*" />
     <Compile Remove="para-leer-ia\**\*.cs" />
     <Content Remove="para-leer-ia\**\*.cshtml" />
     <RazorGenerate Remove="para-leer-ia\**\*.cshtml" />
