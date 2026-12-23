@@ -18,6 +18,128 @@
 
     const counterEl = document.getElementById('page-counter');
     const hudEl = document.getElementById('hud');
+    const introCoverEl = document.getElementById('intro-cover');
+    const introButtonEl = document.getElementById('intro-cover-button');
+    const introCollageEl = document.getElementById('intro-collage');
+    const introActionEl = document.getElementById('intro-action');
+    let archivosPromise;
+    let portadaAbierta = false;
+    let entradaPendiente = false;
+
+    function archivosDelAlbum() {
+        if (!archivosPromise) {
+            archivosPromise = fetch(document.body.dataset.fotosEndpoint, { headers: { 'Accept': 'application/json' } })
+                .then(respuesta => {
+                    if (!respuesta.ok) throw new Error(`No se pudo obtener la lista de fotos (${respuesta.status})`);
+                    return respuesta.json();
+                });
+        }
+        return archivosPromise;
+    }
+
+    async function prepararPortada() {
+        try {
+            const archivos = await archivosDelAlbum();
+            const fotos = [...new Map(archivos.map(archivo => [archivo.nombre, archivo])).values()];
+            if (!fotos.length) {
+                introActionEl.textContent = 'Este álbum todavía no tiene fotos';
+                return;
+            }
+            const posiciones = [...new Set([0, Math.floor((fotos.length - 1) / 2), fotos.length - 1])];
+            for (const posicion of posiciones) {
+                const imagen = document.createElement('img');
+                imagen.src = fotos[posicion].url;
+                imagen.alt = '';
+                imagen.loading = 'eager';
+                introCollageEl.appendChild(imagen);
+            }
+            introCollageEl.classList.add(`intro-collage-${posiciones.length}`);
+            introActionEl.textContent = 'Toca para comenzar';
+            introButtonEl.disabled = false;
+            introButtonEl.focus();
+        } catch (error) {
+            introActionEl.textContent = 'No se pudo abrir el álbum';
+            console.error(error);
+        }
+    }
+
+    function abrirPresentacion() {
+        if (!entradaPendiente || !paginas.length || !(document.fullscreenElement || document.webkitFullscreenElement)) return;
+        if (esTV && medidasTV !== `${stageEl.clientWidth}x${stageEl.clientHeight}`) return;
+        entradaPendiente = false;
+        portadaAbierta = true;
+        introCoverEl.classList.add('intro-opening');
+        introButtonEl.disabled = true;
+        setTimeout(() => {
+            if (!portadaAbierta) return;
+            introCoverEl.hidden = true;
+            if (!slideshowTimer) toggleSlideshow();
+        }, 650);
+    }
+
+    async function entrarAlAlbum() {
+        if (introButtonEl.disabled) return;
+        introButtonEl.disabled = true;
+        try {
+            if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
+                const elemento = document.documentElement;
+                const solicitar = elemento.requestFullscreen || elemento.webkitRequestFullscreen || elemento.webkitRequestFullScreen;
+                if (!solicitar) throw new Error('Pantalla completa no disponible');
+                // La solicitud debe ocurrir directamente dentro del gesto del usuario.
+                const solicitud = solicitar.call(elemento);
+                if (solicitud && typeof solicitud.then === 'function') {
+                    await solicitud;
+                } else if (!(document.fullscreenElement || document.webkitFullscreenElement)) {
+                    // Algunos navegadores de TV confirman el cambio solo mediante el evento.
+                    await new Promise(resolve => {
+                        const terminar = () => {
+                            clearTimeout(espera);
+                            document.removeEventListener('fullscreenchange', terminar);
+                            document.removeEventListener('webkitfullscreenchange', terminar);
+                            resolve();
+                        };
+                        const espera = setTimeout(terminar, 1500);
+                        document.addEventListener('fullscreenchange', terminar, { once: true });
+                        document.addEventListener('webkitfullscreenchange', terminar, { once: true });
+                    });
+                }
+            }
+            if (!(document.fullscreenElement || document.webkitFullscreenElement)) throw new Error('Pantalla completa no activa');
+            entradaPendiente = true;
+            introActionEl.textContent = 'Preparando la presentación…';
+            abrirPresentacion();
+        } catch (error) {
+            entradaPendiente = false;
+            introActionEl.textContent = 'Toca para comenzar';
+            introButtonEl.disabled = false;
+            console.info('No se pudo activar pantalla completa.', error);
+        }
+    }
+
+    introButtonEl.addEventListener('click', entrarAlAlbum);
+    function revisarSalidaDePantallaCompleta() {
+        if (document.fullscreenElement || document.webkitFullscreenElement) return;
+        if (entradaPendiente && !portadaAbierta) {
+            entradaPendiente = false;
+            introActionEl.textContent = 'Toca para continuar';
+            introButtonEl.disabled = false;
+            return;
+        }
+        if (!portadaAbierta) return;
+        portadaAbierta = false;
+        entradaPendiente = false;
+        if (slideshowTimer) {
+            clearInterval(slideshowTimer);
+            slideshowTimer = null;
+        }
+        introCoverEl.hidden = false;
+        introCoverEl.classList.remove('intro-opening');
+        introActionEl.textContent = 'Toca para continuar';
+        introButtonEl.disabled = false;
+        introButtonEl.focus();
+    }
+    document.addEventListener('fullscreenchange', revisarSalidaDePantallaCompleta);
+    document.addEventListener('webkitfullscreenchange', revisarSalidaDePantallaCompleta);
 
     function mostrarHUD(mensaje, duracion = 2000) {
         hudEl.textContent = mensaje;
@@ -298,6 +420,7 @@
             stageEl.appendChild(libro);
             vistaPrevia = null;
             paginas = preparadas;
+            abrirPresentacion();
             ajustarVistaTV(paginas[indiceActual]);
             previousButton.disabled = nextButton.disabled = paginas.length < 2;
             counterEl.textContent = `Página ${indiceActual + 1} de ${paginas.length}`;
@@ -377,13 +500,7 @@
 
     async function inicializarAlbum() {
             try {
-                const endpoint = document.body.dataset.fotosEndpoint;
-    if (!endpoint) throw new Error('No se configuró el endpoint de la galería');
-
-    const respuesta = await fetch(endpoint, { headers: { 'Accept': 'application/json' } });
-    if (!respuesta.ok) throw new Error(`No se pudo obtener la lista de fotos (${respuesta.status})`);
-
-    const archivos = await respuesta.json();
+    const archivos = await archivosDelAlbum();
     const unicosOrdenados = [...new Map(archivos.map(archivo => [archivo.nombre, archivo])).values()]
                     .sort((a, b) => a.nombre.localeCompare(b.nombre, undefined, {
                         numeric: true,
@@ -414,6 +531,7 @@
     paginas = armarPaginasConBarrido(fotosMedidas);
     mostrarHUD(`Álbum compaginado: ${fotosMedidas.length} fotos en ${paginas.length} hojas`, 2600);
     renderizarPagina(0);
+    abrirPresentacion();
             } catch (error) {
         stageEl.innerHTML = '<div class="status-msg">Error cargando las fotos. Revisá la consola del navegador.</div>';
     console.error(error);
@@ -486,6 +604,13 @@
         document.addEventListener('keydown', (e) => {
             const code = e.keyCode || e.which;
             const key = e.key || '';
+            if (!portadaAbierta) {
+                if ((code === 13 || key === 'Enter') && e.target === introButtonEl) {
+                    e.preventDefault();
+                    introButtonEl.click();
+                }
+                return;
+            }
             if ((code === 13 || key === 'Enter') && e.target.tagName === 'BUTTON') {
                 e.preventDefault();
                 e.target.click();
@@ -565,5 +690,6 @@
             }
         });
 
+    prepararPortada();
     if (esTV) iniciarTV();
     else inicializarAlbum();

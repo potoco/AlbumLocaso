@@ -3,11 +3,11 @@
 # Forzar que el script se detenga ante cualquier error inesperado
 $ErrorActionPreference = "Stop"
 
-$projectFile = ".\TornilloWeb.csproj"
+$projectFile = ".\FrontUI.csproj"
 $publishDir  = ".\bin\Release\net10.0\publish\"
 # Definimos dónde va a quedar el archivo ZIP (un nivel arriba de /publish)
 $fechaActual = Get-Date -Format "yyyy-MM-dd_HH-mm"
-$zipOutputFile = ".\bin\Release\net10.0\TornilloWeb_$fechaActual.zip"
+$zipOutputFile = ".\bin\Release\net10.0\FrontUI_$fechaActual.zip"
 
 Write-Host "🔍 Verificando carpeta de destino..." -ForegroundColor Cyan
 
@@ -32,9 +32,20 @@ if (Test-Path $publishDir) {
 
 Write-Host "`n🧹 Ejecutando dotnet clean..." -ForegroundColor Cyan
 dotnet clean $projectFile --configuration Release
+if ($LASTEXITCODE -ne 0) { throw "Falló dotnet clean." }
 
 Write-Host "🚀 Publicando proyecto..." -ForegroundColor Green
-dotnet publish $projectFile /p:PublishProfile=FolderProfile /p:Configuration=Release
+dotnet publish $projectFile --configuration Release --output $publishDir
+if ($LASTEXITCODE -ne 0) { throw "Falló dotnet publish." }
+
+# La carpeta contiene datos locales y nunca debe quedar dentro del paquete.
+$albumPublishDir = Join-Path $publishDir "wwwroot\Album"
+if (Test-Path -LiteralPath $albumPublishDir) {
+    Remove-Item -LiteralPath $albumPublishDir -Recurse -Force -ErrorAction Stop
+}
+if (Test-Path -LiteralPath $albumPublishDir) {
+    throw "La carpeta wwwroot/Album sigue presente en la publicación."
+}
 
 Write-Host "✅ ¡Publicación completada con éxito!" -ForegroundColor Green
 

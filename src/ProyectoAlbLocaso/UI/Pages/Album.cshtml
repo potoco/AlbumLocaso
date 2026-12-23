@@ -46,6 +46,14 @@
             </div>
         </div>
     </div>
+    <div class="intro-cover" id="intro-cover">
+        <button type="button" class="intro-cover-button" id="intro-cover-button" disabled aria-label="Abrir álbum @Model.AlbumName">
+            <span class="intro-eyebrow">Un álbum para recordar</span>
+            <span class="intro-title">@Model.AlbumName</span>
+            <span class="intro-collage" id="intro-collage" aria-hidden="true"></span>
+            <span class="intro-action" id="intro-action">Preparando el álbum…</span>
+        </button>
+    </div>
     <script src="~/js/album.js" asp-append-version="true"></script>
 
 </body>
